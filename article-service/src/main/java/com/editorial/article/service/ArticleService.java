@@ -197,8 +197,7 @@ public class ArticleService {
     @Transactional
     public void withdrawReview(long articleId, long accountId, String role) {
         Article foundArticle = repository.findByIdForUpdate(articleId).orElseThrow(ArticleNotFoundException::new);
-        checkIfEditable(foundArticle, accountId, role);
-
+        checkIfAccessible(foundArticle, accountId, role);
         foundArticle.setStatus(ArticleStatus.DRAFT);
 
     }
