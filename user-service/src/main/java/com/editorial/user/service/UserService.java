@@ -8,6 +8,7 @@ import com.editorial.user.dto.user.GetUserProfileResponse;
 import com.editorial.user.dto.user.PatchProfileRequest;
 import com.editorial.user.dto.user.PatchProfileResponse;
 import com.editorial.user.dto.user.RegisterUserProfileRequest;
+import com.editorial.user.exception.AvatarNotFoundException;
 import com.editorial.user.exception.UserNotFoundException;
 import com.editorial.user.model.OutboxEvent;
 import com.editorial.user.model.User;
@@ -137,6 +138,18 @@ public class UserService {
     public ResponseEntity<byte[]> getAvatar(long accountId) {
         User foundProfile = repository.findByAccountId(accountId).orElseThrow(UserNotFoundException::new);
 
-        return restAvatarFileClient.getAvatar(foundProfile.getAvatarObjectKey());
+        String avatarObjectKey = foundProfile.getAvatarObjectKey();
+
+        if (avatarObjectKey == null || avatarObjectKey.isBlank()) {
+            throw new AvatarNotFoundException();
+        }
+
+        ResponseEntity<byte[]> response = restAvatarFileClient.getAvatar(avatarObjectKey);
+
+        if (response == null || response.getBody() == null) {
+            throw new AvatarNotFoundException();
+        }
+
+        return response;
     }
 }
