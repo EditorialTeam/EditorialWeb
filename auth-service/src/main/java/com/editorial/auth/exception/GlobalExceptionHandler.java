@@ -54,4 +54,10 @@ public class GlobalExceptionHandler {
         });
         return new ApiError("VALIDATION_ERROR", "Request parameter validation failed", errors);
     }
+
+    @ExceptionHandler(AccountBannedException.class)
+    @ResponseStatus(HttpStatus.FORBIDDEN)
+    public ApiError handleAccountBanned(AccountBannedException e) {
+        return new ApiError("BANNED_ACCOUNT", "This account has been banned for an undisclosed reason", null);
+    }
 }

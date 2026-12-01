@@ -134,7 +134,7 @@ public class UserService {
         String avatarObjectKey = restAvatarFileClient.uploadAvatar(accountId, file);
         String oldAvatarObjectKey = foundProfile.getAvatarObjectKey();
 
-        foundProfile.setAvatarObjectKey(avatarObjectKey);;
+        foundProfile.setAvatarObjectKey(avatarObjectKey);
 
         if (oldAvatarObjectKey != null) {
             TransactionSynchronizationManager.registerSynchronization(

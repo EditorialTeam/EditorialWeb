@@ -3,10 +3,16 @@ package com.editorial.auth.service;
 import com.editorial.auth.dto.account.EditAccountRequest;
 import com.editorial.auth.dto.account.EditAccountResponse;
 import com.editorial.auth.dto.account.GetAccountsResponse;
+import com.editorial.auth.exception.AccountAlreadyExistsException;
 import com.editorial.auth.exception.AccountNotFoundException;
+import com.editorial.auth.exception.AccountStillPendingException;
+import com.editorial.auth.exception.InvalidCredentialsException;
 import com.editorial.auth.model.entity.Account;
+import com.editorial.auth.model.entity.RefreshToken;
 import com.editorial.auth.model.enums.AccountRole;
+import com.editorial.auth.model.enums.AccountStatus;
 import com.editorial.auth.repository.AccountRepository;
+import com.editorial.auth.repository.RefreshTokenRepository;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
@@ -14,12 +20,18 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Locale;
+import java.util.Optional;
+
 @Service
 public class AccountService {
     private final AccountRepository repository;
+    private final RefreshTokenRepository tokenRepository;
 
-    public AccountService(AccountRepository repository) {
+    public AccountService(AccountRepository repository,
+                          RefreshTokenRepository tokenRepository) {
         this.repository = repository;
+        this.tokenRepository = tokenRepository;
     }
 
     @Transactional(readOnly = true)
@@ -56,12 +68,43 @@ public class AccountService {
         String email = request.email();
         String role = request.role();
 
-        if (username != null) foundAccount.setUsername(username);
-        if (email != null) foundAccount.setEmail(email);
+        if (username != null && !foundAccount.getUsername().equals(username.toLowerCase(Locale.ROOT))) {
+            username = username.toLowerCase(Locale.ROOT);
+            if (repository.existsByUsername(username)) throw new AccountAlreadyExistsException("Account with this username already exists");
+            foundAccount.setUsername(username);
+        }
+
+        if (email != null && !foundAccount.getEmail().equals(email.toLowerCase(Locale.ROOT))) {
+            email = email.toLowerCase(Locale.ROOT);
+            if (repository.existsByEmail(email)) throw new AccountAlreadyExistsException("Account already exists");
+            foundAccount.setEmail(email);
+        }
+
         if (role != null) foundAccount.setRole(AccountRole.valueOf(role));
 
         Account savedUser = repository.save(foundAccount);
 
         return new EditAccountResponse(savedUser.getEmail(), savedUser.getUsername(), savedUser.getRole().name());
+    }
+
+    @Transactional
+    public void banAccount(long accountId) {
+        Account foundAccount = repository.findById(accountId).orElseThrow(AccountNotFoundException::new);
+
+        if (foundAccount.getStatus().name().equals("PENDING")) throw new AccountStillPendingException();
+
+        foundAccount.setStatus(AccountStatus.BANNED);
+        tokenRepository.deleteAllByAccountId(accountId);
+    }
+
+    @Transactional
+    public void unbanAccount(long accountId) {
+        Account foundAccount = repository.findById(accountId).orElseThrow(AccountNotFoundException::new);
+
+        if (foundAccount.getStatus().name().equals("BANNED")) {
+            foundAccount.setStatus(AccountStatus.ACTIVE);
+        } else {
+            throw new IllegalStateException();
+        }
     }
 }

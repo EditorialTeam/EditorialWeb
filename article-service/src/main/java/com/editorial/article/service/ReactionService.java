@@ -3,10 +3,12 @@ package com.editorial.article.service;
 import com.editorial.article.dto.reaction.CreateReactionResponse;
 import com.editorial.article.dto.reaction.GetReactions;
 import com.editorial.article.exception.ArticleNotFoundException;
+import com.editorial.article.exception.IncorrectArticleStatusException;
 import com.editorial.article.exception.ReactionNotFoundException;
 import com.editorial.article.exception.UnknownReactionTypeException;
 import com.editorial.article.model.entity.Article;
 import com.editorial.article.model.entity.Reaction;
+import com.editorial.article.model.enums.ArticleStatus;
 import com.editorial.article.model.enums.ReactionType;
 import com.editorial.article.repository.ArticleRepository;
 import com.editorial.article.repository.ReactionRepository;
@@ -35,6 +37,8 @@ public class ReactionService {
     @CacheEvict(cacheNames = "articleReactions", key = "#articleId")
     public CreateReactionResponse putReaction(long authorAccountId, long articleId, String reactionType) {
         Article foundArticle = articleRepository.findById(articleId).orElseThrow(ArticleNotFoundException::new);
+
+        if (foundArticle.getStatus() != ArticleStatus.PUBLISHED) throw new IncorrectArticleStatusException();
 
         ReactionType reaction;
 

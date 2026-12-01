@@ -51,4 +51,11 @@ public class GlobalExceptionHandler {
         });
         return new ApiError("VALIDATION_ERROR", "Request parameter validation failed", errors);
     }
+
+    @ExceptionHandler(FileNotUploadedException.class)
+    @ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)
+    public ApiError handleFileNotUploaded(FileNotUploadedException e) {
+        return new ApiError("UPLOAD_ERROR",
+                "File could not be uploaded. This error is on our side!!", null);
+    }
 }
