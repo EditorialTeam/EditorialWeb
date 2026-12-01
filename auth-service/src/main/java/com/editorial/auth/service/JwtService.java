@@ -5,6 +5,7 @@ import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.KeyUse;
 import com.nimbusds.jose.jwk.RSAKey;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
@@ -21,6 +22,10 @@ import java.util.Map;
 public class JwtService {
     private final JwtEncoder jwtEncoder;
     private final RSAPublicKey publicKey;
+
+    @Value("${app.jwt.access-token-expiration-seconds}")
+    private String accessTokenTtl;
+
     public JwtService(JwtEncoder jwtEncoder, RSAPublicKey publicKey) {
         this.jwtEncoder = jwtEncoder;
         this.publicKey = publicKey;
@@ -34,7 +39,7 @@ public class JwtService {
                 .subject(account.getId().toString())
                 .audience(List.of("editorial-api"))
                 .issuedAt(issuedAt)
-                .expiresAt(issuedAt.plusSeconds(1800))
+                .expiresAt(issuedAt.plusSeconds(Long.parseLong(accessTokenTtl)))
                 .claim("role", account.getRole().name())
                  .build();
 

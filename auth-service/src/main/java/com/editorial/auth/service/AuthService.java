@@ -15,6 +15,7 @@ import com.editorial.auth.model.entity.OutboxEvent;
 import com.editorial.auth.producer.event.ProfileCreationRequested;
 import com.editorial.auth.repository.AccountRepository;
 import com.editorial.auth.repository.OutboxRepository;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,6 +32,10 @@ public class AuthService {
     private final RefreshTokenService tokenService;
     private final OutboxRepository outboxRepository;
     private final ObjectMapper objectMapper;
+
+    @Value("${app.jwt.access-token-expiration-seconds}")
+    private String accessTokenTtl;
+
     public AuthService(
             PasswordEncoder passwordEncoder,
             AccountRepository repository,
@@ -81,7 +86,9 @@ public class AuthService {
         } else if (foundAccount.getStatus() == AccountStatus.BANNED) throw new AccountBannedException();
 
         if (passwordEncoder.matches(password, foundAccount.getPasswordHash())) {
-            return new LoginResponse(tokenService.generateRefreshToken(foundAccount), jwtService.generateAccessToken(foundAccount), "Bearer", 900L);
+            return new LoginResponse(tokenService.generateRefreshToken(foundAccount), jwtService.generateAccessToken(foundAccount),
+                    "Bearer",
+                    Long.parseLong(accessTokenTtl));
         } else {
             throw new InvalidCredentialsException();
         }
