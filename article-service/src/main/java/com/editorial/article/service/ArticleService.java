@@ -12,6 +12,9 @@ import com.editorial.article.model.entity.Article;
 import com.editorial.article.model.enums.ArticleStatus;
 import com.editorial.article.model.enums.ModerationDecision;
 import com.editorial.article.repository.ArticleRepository;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -50,6 +53,11 @@ public class ArticleService {
     }
 
     @Transactional(readOnly = true)
+    @Cacheable(
+            cacheNames = "publishedArticles",
+            key = "{#request.pageNumber, #request.pageSize, #request.sort.toString(), #accountId}",
+            condition = "#role != null && !'ADMIN'.equals(#role) && !'EDITOR'.equals(#role)"
+    )
     public Page<GetArticlesResponse> getAll(Pageable request, ArticleStatus status, Long accountId, String role) {
 
         if (!role.equals("ADMIN") && !role.equals("EDITOR")) {
@@ -84,6 +92,7 @@ public class ArticleService {
     }
 
     @Transactional(readOnly = true)
+    @Cacheable(cacheNames = "articleById", key = "#id", unless = "#result.status().name() != 'PUBLISHED'")
     public GetArticlesResponse findById(long id, String role, long accountId) {
         Article article = repository.findById(id)
                 .orElseThrow(ArticleNotFoundException::new);
@@ -116,11 +125,16 @@ public class ArticleService {
     }
 
     @Transactional
+    @CacheEvict(cacheNames = "publishedArticles", allEntries = true)
     public Article add(CreateArticleRequest requestBody, Long accountId) {
         return repository.save(new Article(requestBody.title(), requestBody.content(), accountId, ArticleStatus.DRAFT));
     }
 
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(cacheNames = "publishedArticles", allEntries = true),
+            @CacheEvict(cacheNames = "articleById", key = "#id")
+    })
     public Article updateById(UpdateArticleRequest request, long id, long accountId, String role) {
         Article response = repository.findByIdForUpdate(id).orElseThrow(ArticleNotFoundException::new);
         if (response.getStatus().name().equals("PUBLISHED") || response.getStatus().name().equals("ARCHIVED"))
@@ -136,6 +150,10 @@ public class ArticleService {
     }
 
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(cacheNames = "publishedArticles", allEntries = true),
+            @CacheEvict(cacheNames = "articleById", key = "#id")
+    })
     public void delete(long id, long accountId, String role) {
         Article response = repository.findById(id).orElseThrow(ArticleNotFoundException::new);
         checkIfEditable(response, accountId, role);
@@ -145,6 +163,10 @@ public class ArticleService {
     }
 
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(cacheNames = "publishedArticles", allEntries = true),
+            @CacheEvict(cacheNames = "articleById", key = "#id")
+    })
     public Article patchById(PatchArticleRequest request, long id, long accountId, String role) {
         Article response = repository.findById(id).orElseThrow(ArticleNotFoundException::new);
         String status = response.getStatus().name();
@@ -163,6 +185,10 @@ public class ArticleService {
     }
 
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(cacheNames = "publishedArticles", allEntries = true),
+            @CacheEvict(cacheNames = "articleById", key = "#articleId")
+    })
     public void submitForReview(long articleId, long accountId) {
         Article foundArticle = repository.findByIdForUpdate(articleId).orElseThrow(ArticleNotFoundException::new);
 
@@ -183,6 +209,10 @@ public class ArticleService {
     }
 
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(cacheNames = "publishedArticles", allEntries = true),
+            @CacheEvict(cacheNames = "articleById", key = "#articleId")
+    })
     public void moderateArticle(long articleId, ModerationDecision decision, String rejectionReason) {
         Article foundArticle = repository.findByIdForUpdate(articleId).orElseThrow(ArticleNotFoundException::new);
 
@@ -204,6 +234,10 @@ public class ArticleService {
     }
 
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(cacheNames = "publishedArticles", allEntries = true),
+            @CacheEvict(cacheNames = "articleById", key = "#articleId")
+    })
     public void archiveArticle(long articleId, long accountId, String role) {
         Article foundArticle = repository.findByIdForUpdate(articleId).orElseThrow(ArticleNotFoundException::new);
 
@@ -216,6 +250,10 @@ public class ArticleService {
     }
 
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(cacheNames = "publishedArticles", allEntries = true),
+            @CacheEvict(cacheNames = "articleById", key = "#articleId")
+    })
     public void withdrawReview(long articleId, long accountId, String role) {
         Article foundArticle = repository.findByIdForUpdate(articleId).orElseThrow(ArticleNotFoundException::new);
 

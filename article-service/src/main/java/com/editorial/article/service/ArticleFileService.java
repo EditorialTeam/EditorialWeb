@@ -12,6 +12,8 @@ import com.editorial.article.model.entity.ArticleImage;
 import com.editorial.article.model.enums.ArticleStatus;
 import com.editorial.article.repository.ArticleImageRepository;
 import com.editorial.article.repository.ArticleRepository;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -101,6 +103,10 @@ public class ArticleFileService {
     }
 
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(cacheNames = "publishedArticles", allEntries = true, condition = "'COVER'.equals(#category)"),
+            @CacheEvict(cacheNames = "articleById", key = "#articleId", condition = "'COVER'.equals(#category)")
+    })
     public String upload(long authorAccountId,
                          long articleId,
                          MultipartFile file,

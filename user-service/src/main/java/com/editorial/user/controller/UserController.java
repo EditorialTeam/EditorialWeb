@@ -5,6 +5,7 @@ import com.editorial.user.dto.user.GetUserProfileResponse;
 import com.editorial.user.dto.user.PatchProfileRequest;
 import com.editorial.user.dto.user.PatchProfileResponse;
 import com.editorial.user.service.UserService;
+import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -12,6 +13,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.time.Duration;
 import java.util.Objects;
 
 @RestController
@@ -49,6 +51,7 @@ public class UserController {
 
 
         return ResponseEntity.ok()
+                .cacheControl(CacheControl.maxAge(Duration.ofMinutes(5)).cachePrivate())
                 .contentType(response.getHeaders().getContentType())
                 .body(response.getBody());
     }
