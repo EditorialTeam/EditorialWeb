@@ -1,6 +1,7 @@
 package com.editorial.user.client;
 
 import com.editorial.user.dto.client.UploadFileResponse;
+import com.editorial.user.exception.FileNotUploadedException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -70,7 +71,7 @@ public class RestAvatarFileClient {
                     .toEntity(byte[].class);
         } catch (RestClientException e) {
             log.warn("Couldnt't retrieve avatar"); //говно ебаное доделать надо в !!!
-            return null;
+            throw new FileNotUploadedException();
         }
     }
 
