@@ -9,6 +9,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -96,6 +97,19 @@ public class GlobalExceptionHandler {
         String message = "No such reaction";
 
         return new ApiError(code, message, null);
+    }
+
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    @ExceptionHandler(HandlerMethodValidationException.class)
+    public ApiError handleMethodValidation(HandlerMethodValidationException e) {
+        Map<String, String> errors = new HashMap<>();
+        e.getParameterValidationResults().forEach(result -> {
+            String paramName = result.getMethodParameter().getParameterName();
+            String key = paramName != null ? paramName : "parameter";
+            result.getResolvableErrors().forEach(err ->
+                    errors.putIfAbsent(key, err.getDefaultMessage()));
+        });
+        return new ApiError("VALIDATION_ERROR", "Request parameter validation failed", errors);
     }
 
 }

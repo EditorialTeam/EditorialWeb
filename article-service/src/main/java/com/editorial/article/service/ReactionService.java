@@ -10,6 +10,8 @@ import com.editorial.article.model.entity.Reaction;
 import com.editorial.article.model.enums.ReactionType;
 import com.editorial.article.repository.ArticleRepository;
 import com.editorial.article.repository.ReactionRepository;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,6 +32,7 @@ public class ReactionService {
 
 
     @Transactional
+    @CacheEvict(cacheNames = "articleReactions", key = "#articleId")
     public CreateReactionResponse putReaction(long authorAccountId, long articleId, String reactionType) {
         Article foundArticle = articleRepository.findById(articleId).orElseThrow(ArticleNotFoundException::new);
 
@@ -53,6 +56,7 @@ public class ReactionService {
     }
 
     @Transactional
+    @CacheEvict(cacheNames = "articleReactions", key = "#articleId")
     public void deleteReaction(long articleId, long authorAccountId) {
         if (!articleRepository.existsById(articleId)) throw new ArticleNotFoundException();
 
@@ -63,7 +67,8 @@ public class ReactionService {
         );
     }
 
-    @Transactional
+    @Transactional(readOnly = true)
+    @Cacheable(cacheNames = "articleReactions", key = "#articleId")
     public GetReactions getReactions(long articleId) {
         if (!articleRepository.existsById(articleId)) throw new ArticleNotFoundException();
 

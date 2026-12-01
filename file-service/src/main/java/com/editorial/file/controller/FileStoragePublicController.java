@@ -3,13 +3,13 @@ package com.editorial.file.controller;
 import com.editorial.file.service.FileStorageService;
 import io.minio.GetObjectResponse;
 import org.springframework.core.io.InputStreamResource;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
+
+import java.time.Duration;
 
 @RestController
 @RequestMapping("/api/files")
@@ -30,6 +30,7 @@ public class FileStoragePublicController {
         String contentLength = response.headers().get("Content-Length");
 
         return ResponseEntity.ok()
+                .cacheControl(CacheControl.maxAge(Duration.ofDays(7)).cachePublic())
                 .header(HttpHeaders.CONTENT_DISPOSITION, "inline")
                 .contentType(MediaType.parseMediaType(contentType))
                 .contentLength(Long.parseLong(contentLength))

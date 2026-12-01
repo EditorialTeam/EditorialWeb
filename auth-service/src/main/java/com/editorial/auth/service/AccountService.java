@@ -7,6 +7,8 @@ import com.editorial.auth.exception.AccountNotFoundException;
 import com.editorial.auth.model.entity.Account;
 import com.editorial.auth.model.enums.AccountRole;
 import com.editorial.auth.repository.AccountRepository;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -34,6 +36,7 @@ public class AccountService {
     }
 
     @Transactional(readOnly = true)
+    @Cacheable(cacheNames = "accountById", key = "#accountId")
     public GetAccountsResponse getAccountById(Long accountId) {
         Account foundAccount = repository.findById(accountId).orElseThrow(AccountNotFoundException::new);
         return new GetAccountsResponse(
@@ -45,6 +48,7 @@ public class AccountService {
     }
 
     @Transactional
+    @CacheEvict(cacheNames = "accountById", key = "#accountId")
     public EditAccountResponse editAccount(Long accountId, EditAccountRequest request) {
         Account foundAccount = repository.findById(accountId).orElseThrow(AccountNotFoundException::new);
 

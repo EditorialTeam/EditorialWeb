@@ -4,6 +4,8 @@ import com.editorial.article.dto.article.RejectReasonRequest;
 import com.editorial.article.model.entity.Article;
 import com.editorial.article.model.enums.ModerationDecision;
 import com.editorial.article.service.ArticleService;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -21,8 +23,8 @@ public class ArticleEditorController {
     }
 
     @GetMapping
-    public ResponseEntity<Page<Article>> getPending(@RequestParam(name="page", defaultValue = "0") int page,
-                                                            @RequestParam(name="size", defaultValue = "20") int size) {
+    public ResponseEntity<Page<Article>> getPending(@Min(0) @RequestParam(name="page", defaultValue = "0") int page,
+                                                    @Min(1) @Max(100) @RequestParam(name="size", defaultValue = "20") int size) {
         return ResponseEntity.ok(service.getPendingArticles(PageRequest.of(page, size, Sort.by("createdAt").ascending().and(Sort.by("id").ascending()))));
     }
 

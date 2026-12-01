@@ -14,6 +14,9 @@ import com.editorial.article.model.enums.ArticleStatus;
 import com.editorial.article.model.entity.Comment;
 import com.editorial.article.repository.ArticleRepository;
 import com.editorial.article.repository.CommentRepository;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
@@ -80,6 +83,10 @@ public class CommentService {
 
 
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(cacheNames = "articleComments", allEntries = true),
+            @CacheEvict(cacheNames = "commentReplies", allEntries = true)
+    })
     public GetCommentsResponse postComment(PostCommentRequest request, long articleId, long authorAccountId) {
         Article foundArticle = articleRepository.findById(articleId).orElseThrow(ArticleNotFoundException::new);
 
@@ -114,20 +121,26 @@ public class CommentService {
         );
     }
 
-    @Transactional
+    @Transactional(readOnly = true)
+    @Cacheable(cacheNames = "articleComments", key = "{#articleId, #request.pageNumber, #request.pageSize, #request.sort.toString()}")
     public Page<GetCommentsResponse> getRootComments(long articleId, Pageable request) {
         Page<Comment> response = commentRepository.findAllByArticleIdAndParentCommentIsNull(articleId, request);
 
         return getCommentsResponses(response, true);
     }
 
-    @Transactional
+    @Transactional(readOnly = true)
+    @Cacheable(cacheNames = "commentReplies", key = "{#articleId, #parentId, #request.pageNumber, #request.pageSize, #request.sort.toString()}")
     public Page<GetCommentsResponse> getReplies(long articleId, long parentId, Pageable request) {
         Page<Comment> response = commentRepository.findAllByArticleIdAndParentCommentId(articleId, parentId, request);
         return getCommentsResponses(response, false);
     }
 
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(cacheNames = "articleComments", allEntries = true),
+            @CacheEvict(cacheNames = "commentReplies", allEntries = true)
+    })
     public PatchComment editComment(long articleId, long commentId, long authorId, String role, PatchComment request) {
         Article foundArticle = articleRepository.findById(articleId).orElseThrow(ArticleNotFoundException::new);
         Comment foundComment = commentRepository.findById(commentId).orElseThrow(CommentNotFoundException::new);
@@ -145,6 +158,10 @@ public class CommentService {
     }
 
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(cacheNames = "articleComments", allEntries = true),
+            @CacheEvict(cacheNames = "commentReplies", allEntries = true)
+    })
     public void deleteComment(long articleId, long commentId, long authorId, String role) {
         Article foundArticle = articleRepository.findById(articleId).orElseThrow(ArticleNotFoundException::new);
         Comment foundComment = commentRepository.findById(commentId).orElseThrow(CommentNotFoundException::new);
