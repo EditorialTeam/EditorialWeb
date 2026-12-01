@@ -21,6 +21,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Locale;
+import java.util.Optional;
 
 @Service
 public class AccountService {
@@ -67,13 +68,13 @@ public class AccountService {
         String email = request.email();
         String role = request.role();
 
-        if (username != null) {
+        if (username != null && !foundAccount.getUsername().equals(username.toLowerCase(Locale.ROOT))) {
             username = username.toLowerCase(Locale.ROOT);
             if (repository.existsByUsername(username)) throw new AccountAlreadyExistsException("Account with this username already exists");
             foundAccount.setUsername(username);
         }
 
-        if (email != null) {
+        if (email != null && !foundAccount.getEmail().equals(email.toLowerCase(Locale.ROOT))) {
             email = email.toLowerCase(Locale.ROOT);
             if (repository.existsByEmail(email)) throw new AccountAlreadyExistsException("Account already exists");
             foundAccount.setEmail(email);
@@ -92,10 +93,8 @@ public class AccountService {
 
         if (foundAccount.getStatus().name().equals("PENDING")) throw new AccountStillPendingException();
 
-        RefreshToken bannedAccountToken = tokenRepository.findByAccountId(accountId).orElseThrow(InvalidCredentialsException::new);
-
         foundAccount.setStatus(AccountStatus.BANNED);
-        tokenRepository.delete(bannedAccountToken);
+        tokenRepository.deleteAllByAccountId(accountId);
     }
 
     @Transactional
