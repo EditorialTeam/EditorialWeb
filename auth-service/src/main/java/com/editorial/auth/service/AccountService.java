@@ -4,9 +4,14 @@ import com.editorial.auth.dto.account.EditAccountRequest;
 import com.editorial.auth.dto.account.EditAccountResponse;
 import com.editorial.auth.dto.account.GetAccountsResponse;
 import com.editorial.auth.exception.AccountNotFoundException;
+import com.editorial.auth.exception.AccountStillPendingException;
+import com.editorial.auth.exception.InvalidCredentialsException;
 import com.editorial.auth.model.entity.Account;
+import com.editorial.auth.model.entity.RefreshToken;
 import com.editorial.auth.model.enums.AccountRole;
+import com.editorial.auth.model.enums.AccountStatus;
 import com.editorial.auth.repository.AccountRepository;
+import com.editorial.auth.repository.RefreshTokenRepository;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
@@ -17,9 +22,12 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class AccountService {
     private final AccountRepository repository;
+    private final RefreshTokenRepository tokenRepository;
 
-    public AccountService(AccountRepository repository) {
+    public AccountService(AccountRepository repository,
+                          RefreshTokenRepository tokenRepository) {
         this.repository = repository;
+        this.tokenRepository = tokenRepository;
     }
 
     @Transactional(readOnly = true)
@@ -63,5 +71,28 @@ public class AccountService {
         Account savedUser = repository.save(foundAccount);
 
         return new EditAccountResponse(savedUser.getEmail(), savedUser.getUsername(), savedUser.getRole().name());
+    }
+
+    @Transactional
+    public void banAccount(long accountId) {
+        Account foundAccount = repository.findById(accountId).orElseThrow(AccountNotFoundException::new);
+
+        if (foundAccount.getStatus().name().equals("PENDING")) throw new AccountStillPendingException();
+
+        RefreshToken bannedAccountToken = tokenRepository.findByAccountId(accountId).orElseThrow(InvalidCredentialsException::new);
+
+        foundAccount.setStatus(AccountStatus.BANNED);
+        tokenRepository.delete(bannedAccountToken);
+    }
+
+    @Transactional
+    public void unbanAccount(long accountId) {
+        Account foundAccount = repository.findById(accountId).orElseThrow(AccountNotFoundException::new);
+
+        if (foundAccount.getStatus().name().equals("BANNED")) {
+            foundAccount.setStatus(AccountStatus.ACTIVE);
+        } else {
+            throw new IllegalStateException();
+        }
     }
 }

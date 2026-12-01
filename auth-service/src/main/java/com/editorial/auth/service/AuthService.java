@@ -4,6 +4,7 @@ import com.editorial.auth.dto.auth.*;
 import com.editorial.auth.dto.token.RefreshRequest;
 import com.editorial.auth.dto.token.RefreshResponse;
 import com.editorial.auth.dto.token.UpdateRefreshTokenTokenServiceResponse;
+import com.editorial.auth.exception.AccountBannedException;
 import com.editorial.auth.exception.AccountStillPendingException;
 import com.editorial.auth.exception.InvalidCredentialsException;
 import com.editorial.auth.exception.AccountAlreadyExistsException;
@@ -77,7 +78,7 @@ public class AuthService {
 
         if (foundAccount.getStatus() == AccountStatus.PENDING) {
             throw new AccountStillPendingException();
-        }
+        } else if (foundAccount.getStatus() == AccountStatus.BANNED) throw new AccountBannedException();
 
         if (passwordEncoder.matches(password, foundAccount.getPasswordHash())) {
             return new LoginResponse(tokenService.generateRefreshToken(foundAccount), jwtService.generateAccessToken(foundAccount), "Bearer", 900L);

@@ -10,6 +10,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -41,5 +42,17 @@ public class AdminAccountController {
     public ResponseEntity<EditAccountResponse> editAccount(@PathVariable long accountId,
                                                            @RequestBody EditAccountRequest request) {
         return ResponseEntity.ok(service.editAccount(accountId, request));
+    }
+
+    @PostMapping("/{accountId}/ban")
+    @ResponseStatus(HttpStatus.OK)
+    public void ban(@PathVariable long accountId) {
+        service.banAccount(accountId);
+    }
+
+    @PostMapping("/{accountId}/unban")
+    @ResponseStatus(HttpStatus.OK)
+    public void unban(@PathVariable long accountId) {
+        service.unbanAccount(accountId);
     }
 }
