@@ -1,24 +1,32 @@
 package com.editorial.auth.repository;
 
 import com.editorial.auth.model.entity.Account;
+import com.editorial.auth.model.entity.RefreshToken;
 import com.editorial.auth.model.enums.AccountRole;
 import com.editorial.auth.model.enums.AccountStatus;
+import com.editorial.auth.service.AccountService;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.context.annotation.Import;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.util.Optional;
+import java.time.Instant;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Testcontainers
+@Import(AccountService.class)
 public class AccountRepositoryTest {
 
     @Container
@@ -27,6 +35,45 @@ public class AccountRepositoryTest {
 
     @Autowired
     private AccountRepository repository;
+
+    @Autowired
+    private RefreshTokenRepository tokenRepository;
+
+    @Autowired
+    private AccountService accountService;
+
+    @Autowired
+    private EntityManager entityManager;
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1, 3})
+    void shouldBanAccountAndDeleteOnlyItsRefreshTokens(int tokenCount) {
+        Account account = repository.save(new Account("target", "target@example.com", "hash",
+                AccountRole.USER, AccountStatus.ACTIVE));
+        Account other = repository.save(new Account("other", "other@example.com", "hash",
+                AccountRole.USER, AccountStatus.ACTIVE));
+        Instant now = Instant.now();
+        for (int i = 0; i < tokenCount; i++) {
+            tokenRepository.save(new RefreshToken(account, "target-token-" + i, now, now.plusSeconds(3600), null));
+        }
+        RefreshToken otherToken = tokenRepository.save(new RefreshToken(other, "other-token", now, now.plusSeconds(3600), null));
+        long accountId = account.getId();
+        long otherId = other.getId();
+        long otherTokenId = otherToken.getId();
+        entityManager.flush();
+        entityManager.clear();
+
+        accountService.banAccount(accountId);
+        entityManager.flush();
+        entityManager.clear();
+
+        assertEquals(AccountStatus.BANNED, repository.findById(accountId).orElseThrow().getStatus());
+        assertEquals(AccountStatus.ACTIVE, repository.findById(otherId).orElseThrow().getStatus());
+        var remainingTokens = tokenRepository.findAll();
+        assertEquals(1, remainingTokens.size());
+        assertEquals(otherTokenId, remainingTokens.getFirst().getId());
+        assertEquals(otherId, remainingTokens.getFirst().getLinkedAccount().getId());
+    }
 
     @Test
     void shouldSaveAndFindAccount() {

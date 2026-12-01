@@ -3,7 +3,6 @@ package com.editorial.auth.service;
 import com.editorial.auth.dto.account.EditAccountRequest;
 import com.editorial.auth.exception.*;
 import com.editorial.auth.model.entity.Account;
-import com.editorial.auth.model.entity.RefreshToken;
 import com.editorial.auth.model.enums.AccountRole;
 import com.editorial.auth.model.enums.AccountStatus;
 import com.editorial.auth.repository.AccountRepository;
@@ -18,7 +17,6 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.time.Instant;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -107,26 +105,14 @@ class AccountServiceTest {
     }
 
     @Test
-    void shouldBanAccountWithoutRefreshToken() {
+    void shouldBanAccountAndRemoveAllRefreshTokens() {
         Account account = findAccount(AccountStatus.ACTIVE);
-        when(tokenRepository.findByAccountId(7L)).thenReturn(Optional.empty());
-
-        assertDoesNotThrow(() -> service.banAccount(7L));
-
-        assertEquals(AccountStatus.BANNED, account.getStatus());
-        verify(tokenRepository, never()).delete(any(RefreshToken.class));
-    }
-
-    @Test
-    void shouldBanAccountAndRemoveRefreshToken() {
-        Account account = findAccount(AccountStatus.ACTIVE);
-        RefreshToken token = new RefreshToken(account, "hash", Instant.now(), Instant.now().plusSeconds(3600), null);
-        when(tokenRepository.findByAccountId(7L)).thenReturn(Optional.of(token));
 
         service.banAccount(7L);
 
         assertEquals(AccountStatus.BANNED, account.getStatus());
-        verify(tokenRepository).delete(token);
+        verify(tokenRepository).deleteAllByAccountId(7L);
+        verifyNoMoreInteractions(tokenRepository);
     }
 
     @Test

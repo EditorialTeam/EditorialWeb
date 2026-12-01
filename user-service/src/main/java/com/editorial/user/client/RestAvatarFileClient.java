@@ -41,7 +41,7 @@ public class RestAvatarFileClient {
                     .objectKey();
         } catch (RestClientException e) {
             log.warn("Couldn't upload user's avatar", e);
-            return null;
+            throw new FileNotUploadedException();
         }
     }
 
