@@ -3,6 +3,7 @@ package com.editorial.auth.service;
 import com.editorial.auth.dto.account.EditAccountRequest;
 import com.editorial.auth.dto.account.EditAccountResponse;
 import com.editorial.auth.dto.account.GetAccountsResponse;
+import com.editorial.auth.exception.AccountAlreadyExistsException;
 import com.editorial.auth.exception.AccountNotFoundException;
 import com.editorial.auth.exception.AccountStillPendingException;
 import com.editorial.auth.exception.InvalidCredentialsException;
@@ -18,6 +19,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Locale;
 
 @Service
 public class AccountService {
@@ -64,8 +67,18 @@ public class AccountService {
         String email = request.email();
         String role = request.role();
 
-        if (username != null) foundAccount.setUsername(username);
-        if (email != null) foundAccount.setEmail(email);
+        if (username != null) {
+            username = username.toLowerCase(Locale.ROOT);
+            if (repository.existsByUsername(username)) throw new AccountAlreadyExistsException("Account with this username already exists");
+            foundAccount.setUsername(username);
+        }
+
+        if (email != null) {
+            email = email.toLowerCase(Locale.ROOT);
+            if (repository.existsByEmail(email)) throw new AccountAlreadyExistsException("Account already exists");
+            foundAccount.setEmail(email);
+        }
+
         if (role != null) foundAccount.setRole(AccountRole.valueOf(role));
 
         Account savedUser = repository.save(foundAccount);
