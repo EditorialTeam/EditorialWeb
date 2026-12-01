@@ -3,6 +3,7 @@ package com.editorial.article.model.entity;
 import jakarta.persistence.*;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
+import org.springframework.stereotype.Service;
 
 @Entity
 @Table(name="article_images")

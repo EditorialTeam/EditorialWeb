@@ -14,12 +14,14 @@ import org.springframework.stereotype.Service;
 
 import java.security.interfaces.RSAPublicKey;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
 @Service
 public class JwtService {
     private final JwtEncoder jwtEncoder;
+    List<?> listt = new ArrayList<>();
     private final RSAPublicKey publicKey;
     public JwtService(JwtEncoder jwtEncoder, RSAPublicKey publicKey) {
         this.jwtEncoder = jwtEncoder;
@@ -28,7 +30,6 @@ public class JwtService {
 
     public String generateAccessToken(Account account) {
         Instant issuedAt = Instant.now();
-
          JwtClaimsSet claims = JwtClaimsSet.builder()
                 .issuer("editorial-auth-service")
                 .subject(account.getId().toString())
