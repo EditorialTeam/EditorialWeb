@@ -4,6 +4,8 @@ import com.editorial.user.dto.user.GetUserProfileResponse;
 import com.editorial.user.dto.user.PatchProfileRequest;
 import com.editorial.user.dto.user.PatchProfileResponse;
 import com.editorial.user.service.UserService;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -21,8 +23,8 @@ public class AdminUserController {
 
     @GetMapping
     public ResponseEntity<Page<GetUserProfileResponse>> getProfiles(
-            @RequestParam(name="page", defaultValue = "0") int page,
-            @RequestParam(name="size", defaultValue = "20") int size
+            @Min(0) @RequestParam(name="page", defaultValue = "0") int page,
+            @Min(1) @Max(100) @RequestParam(name="size", defaultValue = "20") int size
     ) {
         Pageable request = PageRequest.of(page, size,
                 Sort.by("id").ascending());

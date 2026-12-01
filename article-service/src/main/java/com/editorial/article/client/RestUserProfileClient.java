@@ -5,6 +5,7 @@ import com.editorial.article.dto.client.PublicUserResponse;
 import com.editorial.article.dto.client.UserProfileInfoDto;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -23,6 +24,7 @@ public class RestUserProfileClient implements UserProfileClient {
     }
 
     @Override
+    @Cacheable(cacheNames = "userProfilesBatch", key = "#accountIds", unless = "#result.isEmpty()")
     public Map<Long, UserProfileInfoDto> getUserProfileInfo(Set<Long> accountIds) {
         if (accountIds.isEmpty()) return Map.of();
 

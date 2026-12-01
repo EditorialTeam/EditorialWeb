@@ -8,12 +8,16 @@ import com.editorial.user.dto.user.GetUserProfileResponse;
 import com.editorial.user.dto.user.PatchProfileRequest;
 import com.editorial.user.dto.user.PatchProfileResponse;
 import com.editorial.user.dto.user.RegisterUserProfileRequest;
+import com.editorial.user.exception.AvatarNotFoundException;
 import com.editorial.user.exception.UserNotFoundException;
 import com.editorial.user.model.OutboxEvent;
 import com.editorial.user.model.User;
 import com.editorial.user.producer.event.RegisteredProfile;
 import com.editorial.user.repository.OutboxEventsRepository;
 import com.editorial.user.repository.UserRepository;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
@@ -48,6 +52,7 @@ public class UserService {
     }
 
     @Transactional
+    @CacheEvict(cacheNames = "userProfilesBatch", allEntries = true)
     public void add(RegisterUserProfileRequest request) {
         if (repository.existsByAccountId(request.accountId())) return;
         UUID uuid = UUID.randomUUID();
@@ -58,6 +63,7 @@ public class UserService {
         //return savedUser;
     }
     @Transactional(readOnly=true)
+    @Cacheable(cacheNames = "userProfile", key = "#accountId")
     public GetUserProfileResponse getUserProfile(Long accountId) {
         User foundProfile = repository.findByAccountId(accountId).orElseThrow(UserNotFoundException::new);
         return new GetUserProfileResponse(
@@ -83,6 +89,10 @@ public class UserService {
     }
 
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(cacheNames = "userProfile", key = "#accountId"),
+            @CacheEvict(cacheNames = "userProfilesBatch", allEntries = true)
+    })
     public PatchProfileResponse editUserProfile(Long accountId, PatchProfileRequest request) {
         User foundProfile = repository.findByAccountId(accountId).orElseThrow(UserNotFoundException::new);
 
@@ -103,6 +113,7 @@ public class UserService {
     }
 
     @Transactional(readOnly = true)
+    @Cacheable(cacheNames = "userProfilesBatch", key = "#request.accountIds()")
     public List<PublicUserResponse> getProfilesById(BatchUsersRequest request) {
         return repository.findAllByAccountIdIn(request.accountIds())
                 .stream().map(profile ->
@@ -112,6 +123,11 @@ public class UserService {
     }
 
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(cacheNames = "userProfile", key = "#accountId"),
+            @CacheEvict(cacheNames = "userAvatar", key = "#accountId"),
+            @CacheEvict(cacheNames = "userProfilesBatch", allEntries = true)
+    })
     public UploadFileResponse uploadAvatar(long accountId, MultipartFile file) {
         User foundProfile = repository.findByAccountId(accountId).orElseThrow(UserNotFoundException::new);
 
@@ -134,9 +150,22 @@ public class UserService {
         return new UploadFileResponse(avatarObjectKey);
     }
 
+    @Cacheable(cacheNames = "userAvatar", key = "#accountId")
     public ResponseEntity<byte[]> getAvatar(long accountId) {
         User foundProfile = repository.findByAccountId(accountId).orElseThrow(UserNotFoundException::new);
 
-        return restAvatarFileClient.getAvatar(foundProfile.getAvatarObjectKey());
+        String avatarObjectKey = foundProfile.getAvatarObjectKey();
+
+        if (avatarObjectKey == null || avatarObjectKey.isBlank()) {
+            throw new AvatarNotFoundException();
+        }
+
+        ResponseEntity<byte[]> response = restAvatarFileClient.getAvatar(avatarObjectKey);
+
+        if (response == null || response.getBody() == null) {
+            throw new AvatarNotFoundException();
+        }
+
+        return response;
     }
 }

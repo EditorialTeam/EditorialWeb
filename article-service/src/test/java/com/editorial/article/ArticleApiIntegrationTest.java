@@ -6,11 +6,13 @@ import com.editorial.article.dto.client.UserProfileInfoDto;
 import com.editorial.article.model.entity.Article;
 import com.editorial.article.model.enums.ArticleStatus;
 import com.editorial.article.repository.ArticleRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.cache.CacheManager;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -26,6 +28,8 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -53,10 +57,24 @@ public class ArticleApiIntegrationTest {
     @Autowired
     private ArticleRepository articleRepository;
 
+    @Autowired
+    private CacheManager cacheManager;
+
     @MockitoBean
     private UserProfileClient userProfileClient;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
+
+    @BeforeEach
+    void setUp() {
+        articleRepository.deleteAll();
+        cacheManager.getCacheNames().forEach(name -> {
+            var cache = cacheManager.getCache(name);
+            if (cache != null) {
+                cache.clear();
+            }
+        });
+    }
 
     @Test
     void shouldCreateArticleAndPersistInDatabase() throws Exception {
@@ -89,5 +107,147 @@ public class ArticleApiIntegrationTest {
                 .andExpect(jsonPath("$.articleId").value(saved.getId()))
                 .andExpect(jsonPath("$.title").value("Saved Title"))
                 .andExpect(jsonPath("$.authorInfo['42'].displayName").value("Author 42"));
+    }
+
+    @Test
+    void shouldReturnOnlyPublishedArticlesForRegularUser() throws Exception {
+        Article published = articleRepository.save(new Article("Published Title", "Published Content", 10L, ArticleStatus.PUBLISHED));
+        articleRepository.save(new Article("Draft Title", "Secret Draft Content", 10L, ArticleStatus.DRAFT));
+
+        Article rejected = new Article("Rejected Title", "Secret Rejected Content", 10L, ArticleStatus.REJECTED);
+        rejected.setRejectionReason("Private moderator reason");
+        articleRepository.save(rejected);
+
+        when(userProfileClient.getUserProfileInfo(any())).thenReturn(Map.of(10L, new UserProfileInfoDto("Author 10", null)));
+
+        var userJwt = jwt().jwt(builder -> builder.subject("99").claim("role", "USER"))
+                .authorities(new SimpleGrantedAuthority("ROLE_USER"));
+
+        mockMvc.perform(get("/api/articles").with(userJwt))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].articleId").value(published.getId()))
+                .andExpect(jsonPath("$.content[0].status").value("PUBLISHED"));
+
+        mockMvc.perform(get("/api/articles").param("status", "DRAFT").with(userJwt))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].articleId").value(published.getId()))
+                .andExpect(jsonPath("$.content[0].status").value("PUBLISHED"));
+
+        mockMvc.perform(get("/api/articles").param("status", "REJECTED").with(userJwt))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].articleId").value(published.getId()))
+                .andExpect(jsonPath("$.content[0].status").value("PUBLISHED"));
+    }
+
+    @Test
+    void shouldAllowFilteringByStatusForAdminAndEditor() throws Exception {
+        articleRepository.save(new Article("Published Title", "Published Content", 10L, ArticleStatus.PUBLISHED));
+        Article draft = articleRepository.save(new Article("Draft Title", "Draft Content", 10L, ArticleStatus.DRAFT));
+
+        Article rejected = new Article("Rejected Title", "Rejected Content", 10L, ArticleStatus.REJECTED);
+        rejected.setRejectionReason("Needs sources");
+        articleRepository.save(rejected);
+
+        when(userProfileClient.getUserProfileInfo(any())).thenReturn(Map.of(10L, new UserProfileInfoDto("Author 10", null)));
+
+        mockMvc.perform(get("/api/articles")
+                        .param("status", "DRAFT")
+                        .with(jwt().jwt(builder -> builder.subject("1").claim("role", "ADMIN"))
+                                .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].articleId").value(draft.getId()))
+                .andExpect(jsonPath("$.content[0].status").value("DRAFT"));
+
+        mockMvc.perform(get("/api/articles")
+                        .param("status", "REJECTED")
+                        .with(jwt().jwt(builder -> builder.subject("2").claim("role", "EDITOR"))
+                                .authorities(new SimpleGrantedAuthority("ROLE_EDITOR"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].articleId").value(rejected.getId()))
+                .andExpect(jsonPath("$.content[0].status").value("REJECTED"))
+                .andExpect(jsonPath("$.content[0].rejectionReason").value("Needs sources"));
+
+        mockMvc.perform(get("/api/articles")
+                        .with(jwt().jwt(builder -> builder.subject("1").claim("role", "ADMIN"))
+                                .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(3));
+    }
+
+    @Test
+    void shouldReturn400WhenPaginationParamsAreInvalid() throws Exception {
+        var userJwt = jwt().jwt(builder -> builder.subject("99").claim("role", "USER"))
+                .authorities(new SimpleGrantedAuthority("ROLE_USER"));
+
+        mockMvc.perform(get("/api/articles")
+                        .param("page", "-1")
+                        .with(userJwt))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+
+        mockMvc.perform(get("/api/articles")
+                        .param("size", "101")
+                        .with(userJwt))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+    }
+
+    @Test
+    void shouldCachePublishedArticleAndEvictOnArchive() throws Exception {
+        Article published = articleRepository.save(new Article("Cached Title", "Cached Content", 10L, ArticleStatus.PUBLISHED));
+
+        when(userProfileClient.getUserProfileInfo(any())).thenReturn(Map.of(10L, new UserProfileInfoDto("Author 10", null)));
+
+        var userJwt = jwt().jwt(builder -> builder.subject("99").claim("role", "USER"))
+                .authorities(new SimpleGrantedAuthority("ROLE_USER"));
+
+        // First call populates cache
+        mockMvc.perform(get("/api/articles/" + published.getId()).with(userJwt))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("Cached Title"));
+
+        // Second call hits cache -> userProfileClient is still called only once
+        mockMvc.perform(get("/api/articles/" + published.getId()).with(userJwt))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("Cached Title"));
+
+        verify(userProfileClient, times(1)).getUserProfileInfo(any());
+
+        // Archive evicts cache; subsequent GET for regular USER should be 403 Forbidden
+        mockMvc.perform(post("/api/articles/" + published.getId() + "/archive")
+                        .with(jwt().jwt(builder -> builder.subject("1").claim("role", "ADMIN"))
+                                .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/articles/" + published.getId()).with(userJwt))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void shouldReturnETagAnd304NotModifiedForUnchangedArticle() throws Exception {
+        Article published = articleRepository.save(new Article("ETag Title", "ETag Content", 10L, ArticleStatus.PUBLISHED));
+
+        when(userProfileClient.getUserProfileInfo(any())).thenReturn(Map.of(10L, new UserProfileInfoDto("Author 10", null)));
+
+        var userJwt = jwt().jwt(builder -> builder.subject("99").claim("role", "USER"))
+                .authorities(new SimpleGrantedAuthority("ROLE_USER"));
+
+        String etag = mockMvc.perform(get("/api/articles/" + published.getId()).with(userJwt))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getHeader("ETag");
+
+        org.junit.jupiter.api.Assertions.assertNotNull(etag);
+
+        mockMvc.perform(get("/api/articles/" + published.getId())
+                        .header("If-None-Match", etag)
+                        .with(userJwt))
+                .andExpect(status().isNotModified());
     }
 }

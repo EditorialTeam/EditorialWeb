@@ -5,6 +5,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
+
+import java.util.HashMap;
+import java.util.Map;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -36,5 +40,18 @@ public class GlobalExceptionHandler {
     @ResponseStatus(HttpStatus.NOT_FOUND)
     public ApiError handleAccountNotFound(AccountNotFoundException e) {
         return new ApiError("ACCOUNT_NOT_FOUND", "Couldn't find such account", null);
+    }
+
+    @ExceptionHandler(HandlerMethodValidationException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public ApiError handleMethodValidation(HandlerMethodValidationException e) {
+        Map<String, String> errors = new HashMap<>();
+        e.getParameterValidationResults().forEach(result -> {
+            String paramName = result.getMethodParameter().getParameterName();
+            String key = paramName != null ? paramName : "parameter";
+            result.getResolvableErrors().forEach(err ->
+                    errors.putIfAbsent(key, err.getDefaultMessage()));
+        });
+        return new ApiError("VALIDATION_ERROR", "Request parameter validation failed", errors);
     }
 }
