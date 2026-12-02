@@ -21,11 +21,9 @@ import java.util.Objects;
 public class AuthController {
     private final AuthService service;
     private final AccountService accountService;
-    private final RegistrationEventProducer testKafka;
-    public AuthController(AuthService service, AccountService accountService, RegistrationEventProducer testKafka) {
+    public AuthController(AuthService service, AccountService accountService) {
         this.service = service;
         this.accountService = accountService;
-        this.testKafka = testKafka;
     }
 
     @GetMapping("/me")
