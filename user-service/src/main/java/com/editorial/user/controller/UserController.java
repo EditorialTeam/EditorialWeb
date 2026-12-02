@@ -52,7 +52,7 @@ public class UserController {
 
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.maxAge(Duration.ofMinutes(5)).cachePrivate())
-                .contentType(response.getHeaders().getContentType())
+                .contentType(Objects.requireNonNull(response.getHeaders().getContentType()))
                 .body(response.getBody());
     }
 
