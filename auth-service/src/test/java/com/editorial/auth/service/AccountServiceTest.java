@@ -16,7 +16,10 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -144,6 +147,23 @@ class AccountServiceTest {
 
         assertEquals(status, account.getStatus());
         verifyNoInteractions(tokenRepository);
+    }
+
+    @Test
+    void shouldIncludeStatusInAccountResponses() {
+        Account active = new Account("alice", "alice@example.com", "hash", AccountRole.AUTHOR, AccountStatus.ACTIVE);
+        Account banned = new Account("bob", "bob@example.com", "hash", AccountRole.USER, AccountStatus.BANNED);
+        when(repository.findAll(PageRequest.of(0, 20))).thenReturn(new PageImpl<>(List.of(active, banned)));
+        when(repository.findById(7L)).thenReturn(Optional.of(banned));
+
+        var page = service.getAccounts(PageRequest.of(0, 20));
+        var single = service.getAccountById(7L);
+
+        assertEquals(2, page.getTotalElements());
+        assertEquals("ACTIVE", page.getContent().get(0).status());
+        assertEquals("BANNED", page.getContent().get(1).status());
+        assertEquals("BANNED", single.status());
+        assertEquals("USER", single.role());
     }
 
     @Test

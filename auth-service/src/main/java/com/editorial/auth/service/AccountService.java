@@ -43,7 +43,8 @@ public class AccountService {
                         account.getEmail(),
                         account.getUsername(),
                         account.getCreatedAt(),
-                        account.getRole().name()));
+                        account.getRole().name(),
+                        account.getStatus().name()));
 
     }
 
@@ -56,7 +57,8 @@ public class AccountService {
                 foundAccount.getEmail(),
                 foundAccount.getUsername(),
                 foundAccount.getCreatedAt(),
-                foundAccount.getRole().name());
+                foundAccount.getRole().name(),
+                foundAccount.getStatus().name());
     }
 
     @Transactional
@@ -88,6 +90,7 @@ public class AccountService {
     }
 
     @Transactional
+    @CacheEvict(cacheNames = "accountById", key = "#accountId")
     public void banAccount(long accountId) {
         Account foundAccount = repository.findById(accountId).orElseThrow(AccountNotFoundException::new);
 
@@ -98,6 +101,7 @@ public class AccountService {
     }
 
     @Transactional
+    @CacheEvict(cacheNames = "accountById", key = "#accountId")
     public void unbanAccount(long accountId) {
         Account foundAccount = repository.findById(accountId).orElseThrow(AccountNotFoundException::new);
 

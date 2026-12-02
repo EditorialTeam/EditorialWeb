@@ -10,6 +10,7 @@
 | POST | `/api/auth/login` | `email`, `password` | `200`: `refreshToken`, `accessToken`, `tokenType`, `expiresIn` |
 | POST | `/api/auth/refresh` | `refreshToken` | `200`: `accessToken`, `refreshToken` |
 | POST | `/api/auth/logout` | `refreshToken` | `204`, без тела |
+| GET | `/api/auth/me` | — (требуется JWT) | `200`: `accountId`, `email`, `username`, `createdAt`, `role`, `status` |
 | GET | `/.well-known/jwks.json` | — | `200`: публичные ключи в формате JWKS (`keys`) |
 
 Все поля запросов — строки. JWKS доступен напрямую внутри сети, маршрут через gateway для него не задан.
@@ -77,8 +78,10 @@ Refresh token действует 30 дней. При обновлении ста
 | GET | `/api/admin/accounts` | JWT с ролью `ADMIN` | Страница аккаунтов |
 | GET | `/api/admin/accounts/{accountId}` | JWT с ролью `ADMIN` | Один аккаунт |
 | PATCH | `/api/admin/accounts/{accountId}` | JWT с ролью `ADMIN` | Текущие `email`, `username` и `role` |
+| POST | `/api/admin/accounts/{accountId}/ban` | JWT с ролью `ADMIN` | `200`, без тела (блокирует аккаунт и отзывает refresh-токены) |
+| POST | `/api/admin/accounts/{accountId}/unban` | JWT с ролью `ADMIN` | `200`, без тела (возвращает статус `ACTIVE` для `BANNED`) |
 
-Список отсортирован по возрастанию ID аккаунта. Контроллер принимает `page` от 0 (по умолчанию 0) и `size` от 1 до 100 (по умолчанию 20). Ответ представляет собой Spring Data `Page` с элементами в `content` и метаданными пагинации. Поля элемента и ответа GET по ID совпадают.
+Список отсортирован по возрастанию ID аккаунта. Контроллер принимает `page` от 0 (по умолчанию 0) и `size` от 1 до 100 (по умолчанию 20). Ответ представляет собой Spring Data `Page` с элементами в `content` и метаданными пагинации. Поля элемента, ответа GET по ID и `/api/auth/me` совпадают.
 
 ```json
 {
@@ -86,7 +89,8 @@ Refresh token действует 30 дней. При обновлении ста
   "email": "ivan@example.com",
   "username": "ivan",
   "createdAt": "2026-11-05T12:00:00Z",
-  "role": "USER"
+  "role": "USER",
+  "status": "ACTIVE"
 }
 ```
 
@@ -111,8 +115,10 @@ Flyway применяет миграции V1–V4: аккаунты, refresh to
 | 400 | `INVALID_CREDENTIALS` | Неверный email или пароль |
 | 401 | `ACCOUNT_STILL_PENDING` | Аккаунт ждёт подтверждения создания профиля |
 | 401 | `INVALID_REFRESH_TOKEN` | Refresh token не найден, истёк или отозван |
+| 403 | `BANNED_ACCOUNT` | Аккаунт заблокирован администратором |
 | 409 | `CONFLICT` | Username или email уже занят |
-| 404 | `ACCOUNT_NOT_FOUND` | Аккаунт для GET или PATCH по ID не найден |
+| 409 | `INVALID_ACCOUNT_STATUS` | Операция несовместима со статусом аккаунта (например, unban не-`BANNED`) |
+| 404 | `ACCOUNT_NOT_FOUND` | Аккаунт для GET, PATCH, ban или unban по ID не найден |
 | 401 | — | Для административного запроса нет действительного JWT |
 | 403 | — | Для административного запроса требуется `ADMIN` |
 
