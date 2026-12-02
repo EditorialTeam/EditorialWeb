@@ -60,4 +60,10 @@ public class GlobalExceptionHandler {
     public ApiError handleAccountBanned(AccountBannedException e) {
         return new ApiError("BANNED_ACCOUNT", "This account has been banned for an undisclosed reason", null);
     }
+
+    @ExceptionHandler(IllegalStateException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    public ApiError handleIllegalState(IllegalStateException e) {
+        return new ApiError("INVALID_ACCOUNT_STATUS", "Account status does not allow this operation", null);
+    }
 }

@@ -98,6 +98,9 @@ public class AuthService {
     public RefreshResponse refresh(RefreshRequest request) {
         UpdateRefreshTokenTokenServiceResponse tokenServiceUpdateToken = tokenService.updateRefreshToken(request.refreshToken());
         Account account = tokenServiceUpdateToken.account();
+        if (account.getStatus() == AccountStatus.BANNED) {
+            throw new AccountBannedException();
+        }
         String refreshToken = tokenServiceUpdateToken.refreshToken();
 
         return new RefreshResponse(jwtService.generateAccessToken(account), refreshToken);

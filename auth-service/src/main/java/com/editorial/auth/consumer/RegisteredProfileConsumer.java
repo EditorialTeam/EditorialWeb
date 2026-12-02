@@ -6,6 +6,7 @@ import com.editorial.auth.model.enums.AccountStatus;
 import com.editorial.auth.repository.AccountRepository;
 import jakarta.transaction.Transactional;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.stereotype.Component;
@@ -22,6 +23,7 @@ public class RegisteredProfileConsumer {
 
     @KafkaListener(topics = TOPIC)
     @Transactional
+    @CacheEvict(cacheNames = "accountById", key = "#message.accountId()")
     public void handleAccountCreationEvent(@Payload ProfileRegistered message  ) {
         Long accountId = message.accountId();
 
