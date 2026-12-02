@@ -29,9 +29,10 @@ public class AuthController {
     }
 
     @GetMapping("/me")
-    public ResponseEntity<GetAccountsResponse> me(@AuthenticationPrincipal Jwt jwt) {
+    public ResponseEntity<AuthMeResponse> me(@AuthenticationPrincipal Jwt jwt) {
         long accountId = Long.parseLong(Objects.requireNonNull(jwt.getSubject()));
-        return ResponseEntity.ok(accountService.getAccountById(accountId));
+        GetAccountsResponse account = accountService.getAccountById(accountId);
+        return ResponseEntity.ok(new AuthMeResponse(account.role(), account.status()));
     }
 
     @PostMapping("/register")

@@ -10,7 +10,7 @@
 | POST | `/api/auth/login` | `email`, `password` | `200`: `refreshToken`, `accessToken`, `tokenType`, `expiresIn` |
 | POST | `/api/auth/refresh` | `refreshToken` | `200`: `accessToken`, `refreshToken` |
 | POST | `/api/auth/logout` | `refreshToken` | `204`, без тела |
-| GET | `/api/auth/me` | — (требуется JWT) | `200`: `accountId`, `email`, `username`, `createdAt`, `role`, `status` |
+| GET | `/api/auth/me` | — (требуется JWT) | `200`: `role`, `status` |
 | GET | `/.well-known/jwks.json` | — | `200`: публичные ключи в формате JWKS (`keys`) |
 
 Все поля запросов — строки. JWKS доступен напрямую внутри сети, маршрут через gateway для него не задан.
@@ -81,7 +81,7 @@ Refresh token действует 30 дней. При обновлении ста
 | POST | `/api/admin/accounts/{accountId}/ban` | JWT с ролью `ADMIN` | `200`, без тела (блокирует аккаунт и отзывает refresh-токены) |
 | POST | `/api/admin/accounts/{accountId}/unban` | JWT с ролью `ADMIN` | `200`, без тела (возвращает статус `ACTIVE` для `BANNED`) |
 
-Список отсортирован по возрастанию ID аккаунта. Контроллер принимает `page` от 0 (по умолчанию 0) и `size` от 1 до 100 (по умолчанию 20). Ответ представляет собой Spring Data `Page` с элементами в `content` и метаданными пагинации. Поля элемента, ответа GET по ID и `/api/auth/me` совпадают.
+Список отсортирован по возрастанию ID аккаунта. Контроллер принимает `page` от 0 (по умолчанию 0) и `size` от 1 до 100 (по умолчанию 20). Ответ представляет собой Spring Data `Page` с элементами в `content` и метаданными пагинации. Поля элемента и ответа GET по ID совпадают. Метод `GET /api/auth/me` возвращает только `role` и `status` текущего аккаунта.
 
 ```json
 {
