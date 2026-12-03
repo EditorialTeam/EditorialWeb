@@ -66,4 +66,23 @@ public class GlobalExceptionHandler {
     public ApiError handleIllegalState(IllegalStateException e) {
         return new ApiError("INVALID_ACCOUNT_STATUS", "Account status does not allow this operation", null);
     }
+
+    @ExceptionHandler(EmailCodeNotSentException.class)
+    @ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)
+    public ApiError handleCodeNotSent() {
+        return new ApiError("CODE_NOT_SENT", "We couldn't send the code to your e-mail", null);
+    }
+
+    @ExceptionHandler(InvalidEmailCodeException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public ApiError handleInvalidCodeInput() {
+        return new ApiError("INVALID_CODE", "This code is invalid, please try again", null);
+    }
+
+    @ExceptionHandler(NotEnoughAttempsException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public ApiError handleNotEnoughAttempts() {
+        return new ApiError("CODE_NOT_SENT", "Please try again", null);
+    }
+
 }

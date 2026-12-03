@@ -126,6 +126,22 @@ services:
     depends_on:
       - minio
 
+  mail-service:
+    build: ./mail-service
+    environment:
+      SERVER_PORT: 8080
+      SPRING_MAIL_HOST: mailpit
+      SPRING_MAIL_PORT: 1025
+      MAIL_SENDER: noreply@editorial.test
+    depends_on:
+      - mailpit
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "127.0.0.1:8025:8025"
+    restart: unless-stopped
+
   secrets-gen:
     image: alpine/openssl:latest
     entrypoint: ["/bin/sh", "-ec"]
