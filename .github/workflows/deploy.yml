@@ -66,6 +66,15 @@ jobs:
             MINIO_ROOT_USER=${{ secrets.MINIO_ROOT_USER }}
             MINIO_ROOT_PASSWORD=${{ secrets.MINIO_ROOT_PASSWORD }}
             CORS_ALLOWED_ORIGINS=${{ secrets.CORS_ALLOWED_ORIGINS || format('http://{0},http://{0}:80,http://editorial.temnota.site,https://editorial.temnota.site,http://localhost,http://localhost:80,http://localhost:5173,http://127.0.0.1', secrets.SERVER_HOST) }}
+            SPRING_MAIL_HOST=${{ secrets.SPRING_MAIL_HOST || 'smtp.yandex.ru' }}
+            SPRING_MAIL_PORT=${{ secrets.SPRING_MAIL_PORT || '465' }}
+            SPRING_MAIL_USERNAME=${{ secrets.SPRING_MAIL_USERNAME }}
+            SPRING_MAIL_PASSWORD=${{ secrets.SPRING_MAIL_PASSWORD }}
+            SPRING_MAIL_SMTP_AUTH=${{ secrets.SPRING_MAIL_SMTP_AUTH || 'true' }}
+            SPRING_MAIL_SMTP_SSL_ENABLE=${{ secrets.SPRING_MAIL_SMTP_SSL_ENABLE || 'true' }}
+            SPRING_MAIL_SMTP_STARTTLS_ENABLE=${{ secrets.SPRING_MAIL_SMTP_STARTTLS_ENABLE || 'false' }}
+            SPRING_MAIL_SMTP_STARTTLS_REQUIRED=${{ secrets.SPRING_MAIL_SMTP_STARTTLS_REQUIRED || 'false' }}
+            MAIL_SENDER=${{ secrets.MAIL_SENDER || secrets.SPRING_MAIL_USERNAME }}
             EOF
             chmod 600 .env
 
