@@ -8,6 +8,7 @@ import com.editorial.auth.model.entity.Account;
 import com.editorial.auth.model.enums.AccountRole;
 import com.editorial.auth.model.enums.AccountStatus;
 import com.editorial.auth.repository.AccountRepository;
+import com.editorial.auth.repository.EmailVerificationRepository;
 import com.editorial.auth.repository.OutboxRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -42,6 +43,7 @@ class AuthTokenConfigurationTest {
     @Autowired JwtService jwtService;
     @MockitoBean PasswordEncoder passwordEncoder;
     @MockitoBean AccountRepository repository;
+    @MockitoBean EmailVerificationRepository emailVerificationRepository;
     @MockitoBean RefreshTokenService tokenService;
     @MockitoBean OutboxRepository outboxRepository;
     @MockitoBean ObjectMapper objectMapper;
