@@ -12,6 +12,15 @@
 | `MINIO_ROOT_USER` | Пользователь MinIO, одновременно access key file-service |
 | `MINIO_ROOT_PASSWORD` | Пароль MinIO, одновременно secret key file-service |
 | `CORS_ALLOWED_ORIGINS` | Необязательный список разрешённых origin через запятую |
+| `SPRING_MAIL_HOST` | SMTP-хост (`smtp.yandex.ru` для Яндекса, по умолчанию `mailpit` в Compose) |
+| `SPRING_MAIL_PORT` | Порт SMTP (`465` для Яндекса SSL, по умолчанию `1025` для Mailpit) |
+| `SPRING_MAIL_USERNAME` | Логин SMTP (полный адрес ящика, например `editorial.site@yandex.ru`) |
+| `SPRING_MAIL_PASSWORD` | Пароль приложения Яндекс ID для SMTP |
+| `SPRING_MAIL_SMTP_AUTH` | Включение SMTP-авторизации (`true` для Яндекса, по умолчанию `false`) |
+| `SPRING_MAIL_SMTP_SSL_ENABLE` | Неявный SSL для порта `465` (`true` для Яндекса, по умолчанию `false`) |
+| `SPRING_MAIL_SMTP_STARTTLS_ENABLE` | STARTTLS для порта `587` (по умолчанию `false`) |
+| `SPRING_MAIL_SMTP_STARTTLS_REQUIRED` | Обязательный STARTTLS (по умолчанию `false`) |
+| `MAIL_SENDER` | Адрес отправителя `From` (должен совпадать с `SPRING_MAIL_USERNAME`) |
 
 ```sh
 docker compose up -d --build
@@ -37,6 +46,7 @@ docker compose logs --tail 100 auth-service user-service article-service file-se
 | Kafka | `kafka:9092` | Порт не опубликован |
 | MinIO S3 | `minio:9000` | Порт не опубликован |
 | MinIO console | `minio:9001` | `http://127.0.0.1:9001` |
+| Mailpit UI | `mailpit:8025` | `http://127.0.0.1:8025` |
 
 Пользователь всех PostgreSQL — `editorial`. Данные сохраняются в `articles_pgdata`, `users_pgdata`, `auth_pgdata`, `kafka_data`, `minio_data`. Остановка с сохранением томов:
 
@@ -54,6 +64,7 @@ docker compose down
 | user-service | Параметры datasource, `SPRING_KAFKA_BOOTSTRAP_SERVERS`, `JWT_JWK_SET_URI` |
 | article-service | Параметры datasource, `JWT_JWK_SET_URI` |
 | file-service | `MINIO_URL`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`; bucket задан как `minio.bucket=editorial-media` |
+| mail-service | `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD`, `SPRING_MAIL_SMTP_AUTH`, `SPRING_MAIL_SMTP_SSL_ENABLE`, `SPRING_MAIL_SMTP_STARTTLS_ENABLE`, `SPRING_MAIL_SMTP_STARTTLS_REQUIRED`, `MAIL_SENDER` |
 | gateway-service | `CORS_ALLOWED_ORIGINS`, маршруты в `application.properties` |
 | Все приложения | `SERVER_PORT`, в Compose равен `8080` |
 
@@ -90,7 +101,7 @@ mvn -B -DskipTests package
 
 Деплой подключается по SSH, синхронизирует `~/editorial` с `origin/main`, создаёт `.env`, выполняет `docker compose build` и `docker compose up -d --remove-orphans`. Затем выводит состояния контейнеров и очищает dangling images. Это не проверка готовности API и не автоматический откат.
 
-Используемые GitHub Secrets: `SERVER_HOST`, `SERVER_USER`, `SERVER_SSH_KEY`, необязательные `SERVER_SSH_PASSPHRASE` и `SERVER_PORT` (по умолчанию 22), три пароля БД, `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD` и необязательный `CORS_ALLOWED_ORIGINS`. Код репозитория использует предоставленный GitHub `GITHUB_TOKEN` для синхронизации.
+Используемые GitHub Secrets: `SERVER_HOST`, `SERVER_USER`, `SERVER_SSH_KEY`, необязательные `SERVER_SSH_PASSPHRASE` и `SERVER_PORT` (по умолчанию 22), три пароля БД, `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`, необязательный `CORS_ALLOWED_ORIGINS`, а также `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD` и необязательные `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, `SPRING_MAIL_SMTP_AUTH`, `SPRING_MAIL_SMTP_SSL_ENABLE`, `SPRING_MAIL_SMTP_STARTTLS_ENABLE`, `SPRING_MAIL_SMTP_STARTTLS_REQUIRED`, `MAIL_SENDER`. Код репозитория использует предоставленный GitHub `GITHUB_TOKEN` для синхронизации.
 
 ## Диагностика
 

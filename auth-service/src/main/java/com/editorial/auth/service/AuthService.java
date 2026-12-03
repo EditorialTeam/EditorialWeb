@@ -4,30 +4,34 @@ import com.editorial.auth.dto.auth.*;
 import com.editorial.auth.dto.token.RefreshRequest;
 import com.editorial.auth.dto.token.RefreshResponse;
 import com.editorial.auth.dto.token.UpdateRefreshTokenTokenServiceResponse;
-import com.editorial.auth.exception.AccountBannedException;
-import com.editorial.auth.exception.AccountStillPendingException;
-import com.editorial.auth.exception.InvalidCredentialsException;
-import com.editorial.auth.exception.AccountAlreadyExistsException;
+import com.editorial.auth.exception.*;
 import com.editorial.auth.model.entity.Account;
+import com.editorial.auth.model.entity.EmailVerification;
 import com.editorial.auth.model.enums.AccountRole;
 import com.editorial.auth.model.enums.AccountStatus;
 import com.editorial.auth.model.entity.OutboxEvent;
 import com.editorial.auth.producer.event.ProfileCreationRequested;
 import com.editorial.auth.repository.AccountRepository;
+import com.editorial.auth.repository.EmailVerificationRepository;
 import com.editorial.auth.repository.OutboxRepository;
+import jakarta.validation.constraints.Email;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
+import java.security.SecureRandom;
+import java.time.Instant;
 import java.util.Locale;
 import java.util.UUID;
-
+@Slf4j
 @Service
 public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final AccountRepository repository;
+    private final EmailVerificationRepository emailVerificationRepository;
     private final JwtService jwtService;
     private final RefreshTokenService tokenService;
     private final OutboxRepository outboxRepository;
@@ -42,7 +46,8 @@ public class AuthService {
             JwtService jwtService,
             RefreshTokenService tokenService,
             OutboxRepository outboxRepository,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            EmailVerificationRepository emailVerificationRepository
     ) {
         this.passwordEncoder = passwordEncoder;
         this.repository = repository;
@@ -50,6 +55,7 @@ public class AuthService {
         this.tokenService = tokenService;
         this.outboxRepository = outboxRepository;
         this.objectMapper = objectMapper;
+        this.emailVerificationRepository = emailVerificationRepository;
     }
 
     @Transactional
@@ -57,6 +63,8 @@ public class AuthService {
         String email = request.email().strip().toLowerCase(Locale.ROOT);
         String username = request.username();
         String password = request.password();
+        String displayName = request.displayName();
+
 
         if (repository.existsByEmail(email) || repository.existsByUsername(username)) {
             throw new AccountAlreadyExistsException("User already exists");
@@ -66,12 +74,23 @@ public class AuthService {
 
         Account saved = repository.save(new Account(username, email, hash, AccountRole.USER, AccountStatus.PENDING));
 
-        UUID uuid = UUID.randomUUID();
-        ProfileCreationRequested registrationRequest = new ProfileCreationRequested(uuid, saved.getId(), username, request.displayName());
+        SecureRandom random = new SecureRandom();
+        String emailCode = String.format(
+                Locale.ROOT, "%06d", random.nextInt(1_000_000)
+        );
 
-        outboxRepository.save(new OutboxEvent(uuid, saved.getId(), "PROFILE_CREATION_REQUESTED", objectMapper.valueToTree(registrationRequest)));
+        //log.info(request.displayName());
 
-        return new AccountRegisterResponse(username, email, saved.getCreatedAt());
+        EmailVerification emailVerificationRequestBody = emailVerificationRepository.save(new EmailVerification(
+                saved,
+                displayName,
+                passwordEncoder.encode(emailCode),
+                Instant.now().plusSeconds(900),
+                Instant.now(),
+                3));
+
+
+        return new AccountRegisterResponse(username, email, emailCode, saved.getCreatedAt());
     }
 
     @Transactional

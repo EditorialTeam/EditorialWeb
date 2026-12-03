@@ -4,9 +4,11 @@ import com.editorial.auth.dto.account.GetAccountsResponse;
 import com.editorial.auth.dto.auth.*;
 import com.editorial.auth.dto.token.RefreshRequest;
 import com.editorial.auth.dto.token.RefreshResponse;
+import com.editorial.auth.model.entity.EmailVerification;
 import com.editorial.auth.producer.RegistrationEventProducer;
 import com.editorial.auth.service.AccountService;
 import com.editorial.auth.service.AuthService;
+import com.editorial.auth.service.EmailVerificationService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -21,11 +23,12 @@ import java.util.Objects;
 public class AuthController {
     private final AuthService service;
     private final AccountService accountService;
-    private final RegistrationEventProducer testKafka;
-    public AuthController(AuthService service, AccountService accountService, RegistrationEventProducer testKafka) {
+    private final EmailVerificationService emailVerificationService;
+
+    public AuthController(AuthService service, AccountService accountService, EmailVerificationService emailVerificationService) {
         this.service = service;
         this.accountService = accountService;
-        this.testKafka = testKafka;
+        this.emailVerificationService = emailVerificationService;
     }
 
     @GetMapping("/me")
@@ -35,9 +38,17 @@ public class AuthController {
         return ResponseEntity.ok(new AuthMeResponse(account.role(), account.status()));
     }
 
+    @PostMapping("/verify")
+    @ResponseStatus(HttpStatus.CREATED)
+    public void verify(@RequestBody VerifyCodeRequest verifyCodeRequest) {
+        emailVerificationService.verifyEmail(verifyCodeRequest.email(), verifyCodeRequest.emailCode());
+    }
+
     @PostMapping("/register")
-    public ResponseEntity<AccountRegisterResponse> register(@Valid @RequestBody RegisterAccountRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(service.register(request));
+    @ResponseStatus(HttpStatus.OK)
+    public void register(@Valid @RequestBody RegisterAccountRequest request) {
+        AccountRegisterResponse response = service.register(request);
+        emailVerificationService.sendCode(new SendVerificationCodeRequest(response.email(), response.emailCode()));
     }
 
     @PostMapping("/login")
