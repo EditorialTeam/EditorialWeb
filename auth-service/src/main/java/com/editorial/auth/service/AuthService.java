@@ -72,7 +72,9 @@ public class AuthService {
         Account saved = repository.save(new Account(username, email, hash, AccountRole.USER, AccountStatus.PENDING));
 
         SecureRandom random = new SecureRandom();
-        String emailCode = String.valueOf(random.nextInt(100_000, 1_000_000));
+        String emailCode = String.format(
+                Locale.ROOT, "%06d", random.nextInt(1_000_000)
+        );
 
         EmailVerification emailVerificationRequestBody = emailVerificationRepository.save(new EmailVerification(
                 saved,
