@@ -49,6 +49,7 @@ public class EmailVerification {
                              Instant lastSentAt,
                              int attempts) {
         this.account = account;
+        this.displayName = displayName;
         this.codeHash = codeHash;
         this.expiresAt = expiresAt;
         this.lastSentAt = lastSentAt;

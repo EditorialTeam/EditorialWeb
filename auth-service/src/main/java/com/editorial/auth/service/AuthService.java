@@ -15,6 +15,7 @@ import com.editorial.auth.repository.AccountRepository;
 import com.editorial.auth.repository.EmailVerificationRepository;
 import com.editorial.auth.repository.OutboxRepository;
 import jakarta.validation.constraints.Email;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -25,7 +26,7 @@ import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.UUID;
-
+@Slf4j
 @Service
 public class AuthService {
     private final PasswordEncoder passwordEncoder;
@@ -62,6 +63,8 @@ public class AuthService {
         String email = request.email().strip().toLowerCase(Locale.ROOT);
         String username = request.username();
         String password = request.password();
+        String displayName = request.displayName();
+
 
         if (repository.existsByEmail(email) || repository.existsByUsername(username)) {
             throw new AccountAlreadyExistsException("User already exists");
@@ -76,23 +79,18 @@ public class AuthService {
                 Locale.ROOT, "%06d", random.nextInt(1_000_000)
         );
 
+        //log.info(request.displayName());
+
         EmailVerification emailVerificationRequestBody = emailVerificationRepository.save(new EmailVerification(
                 saved,
-                request.displayName(),
+                displayName,
                 passwordEncoder.encode(emailCode),
                 Instant.now().plusSeconds(900),
                 Instant.now(),
                 3));
 
-        //отправка синхронно в mail-service tbd
 
-
-//        UUID uuid = UUID.randomUUID();
-//        ProfileCreationRequested registrationRequest = new ProfileCreationRequested(uuid, saved.getId(), username, request.displayName());
-//
-//        outboxRepository.save(new OutboxEvent(uuid, saved.getId(), "PROFILE_CREATION_REQUESTED", objectMapper.valueToTree(registrationRequest)));
-//
-        return new AccountRegisterResponse(username, email, saved.getCreatedAt());
+        return new AccountRegisterResponse(username, email, emailCode, saved.getCreatedAt());
     }
 
     @Transactional

@@ -9,4 +9,6 @@ import java.util.Optional;
 @Repository
 public interface EmailVerificationRepository extends JpaRepository<EmailVerification, Long> {
     Optional<EmailVerification> findByAccountId(long accountId);
+    Optional<EmailVerification> findByCodeHash(String codeHash);
+    Optional<EmailVerification> findByAccountEmail(String email);
 }

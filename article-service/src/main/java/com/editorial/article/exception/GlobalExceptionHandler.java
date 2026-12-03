@@ -112,4 +112,5 @@ public class GlobalExceptionHandler {
         return new ApiError("VALIDATION_ERROR", "Request parameter validation failed", errors);
     }
 
+
 }
