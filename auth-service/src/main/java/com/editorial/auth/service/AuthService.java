@@ -14,6 +14,7 @@ import com.editorial.auth.producer.event.ProfileCreationRequested;
 import com.editorial.auth.repository.AccountRepository;
 import com.editorial.auth.repository.EmailVerificationRepository;
 import com.editorial.auth.repository.OutboxRepository;
+import jakarta.persistence.EntityManager;
 import jakarta.validation.constraints.Email;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -25,6 +26,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 @Slf4j
 @Service
@@ -34,8 +36,6 @@ public class AuthService {
     private final EmailVerificationRepository emailVerificationRepository;
     private final JwtService jwtService;
     private final RefreshTokenService tokenService;
-    private final OutboxRepository outboxRepository;
-    private final ObjectMapper objectMapper;
 
     @Value("${app.jwt.access-token-expiration-seconds}")
     private String accessTokenTtl;
@@ -45,16 +45,12 @@ public class AuthService {
             AccountRepository repository,
             JwtService jwtService,
             RefreshTokenService tokenService,
-            OutboxRepository outboxRepository,
-            ObjectMapper objectMapper,
             EmailVerificationRepository emailVerificationRepository
     ) {
         this.passwordEncoder = passwordEncoder;
         this.repository = repository;
         this.jwtService = jwtService;
         this.tokenService = tokenService;
-        this.outboxRepository = outboxRepository;
-        this.objectMapper = objectMapper;
         this.emailVerificationRepository = emailVerificationRepository;
     }
 
@@ -62,40 +58,49 @@ public class AuthService {
     public AccountRegisterResponse register(RegisterAccountRequest request) {
         String email = request.email().strip().toLowerCase(Locale.ROOT);
         String username = request.username();
-        String password = request.password();
-        String displayName = request.displayName();
 
+        Account saved = repository.findByEmail(email).orElse(null);
 
-        if (repository.existsByEmail(email) || repository.existsByUsername(username)) {
-            throw new AccountAlreadyExistsException("User already exists");
+        if (saved == null) {
+            if (repository.existsByUsername(username)) {
+                throw new AccountAlreadyExistsException("Username already exists");
+            }
+
+            saved = repository.save(new Account(
+                    username,
+                    email,
+                    passwordEncoder.encode(request.password()),
+                    AccountRole.USER,
+                    AccountStatus.AWAIT_VERIFICATION));
+        } else {
+            if (saved.getStatus() != AccountStatus.AWAIT_VERIFICATION) {
+                throw new AccountAlreadyExistsException("User already exists");
+            }
+
+            emailVerificationRepository.findByAccountEmail(email)
+                    .ifPresent(verification -> {
+                        emailVerificationRepository.delete(verification);
+                        emailVerificationRepository.flush();
+                    });
         }
 
-        String hash = passwordEncoder.encode(password);
-
-        Account saved = repository.save(new Account(
-                username,
-                email,
-                hash,
-                AccountRole.USER,
-                AccountStatus.AWAIT_VERIFICATION));
-
-        SecureRandom random = new SecureRandom();
         String emailCode = String.format(
-                Locale.ROOT, "%06d", random.nextInt(1_000_000)
-        );
-
-        //log.info(request.displayName());
+                Locale.ROOT, "%06d", new SecureRandom().nextInt(1_000_000));
+        Instant now = Instant.now();
 
         emailVerificationRepository.save(new EmailVerification(
                 saved,
-                displayName,
+                request.displayName(),
                 passwordEncoder.encode(emailCode),
-                Instant.now().plusSeconds(900),
-                Instant.now(),
-                3));
+                now.plusSeconds(900),
+                now,
+                0));
 
-
-        return new AccountRegisterResponse(username, email, emailCode, saved.getCreatedAt());
+        return new AccountRegisterResponse(
+                saved.getUsername(),
+                saved.getEmail(),
+                emailCode,
+                saved.getCreatedAt());
     }
 
     @Transactional
