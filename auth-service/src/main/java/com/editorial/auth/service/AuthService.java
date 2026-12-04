@@ -72,7 +72,12 @@ public class AuthService {
 
         String hash = passwordEncoder.encode(password);
 
-        Account saved = repository.save(new Account(username, email, hash, AccountRole.USER, AccountStatus.PENDING));
+        Account saved = repository.save(new Account(
+                username,
+                email,
+                hash,
+                AccountRole.USER,
+                AccountStatus.AWAIT_VERIFICATION));
 
         SecureRandom random = new SecureRandom();
         String emailCode = String.format(
@@ -81,7 +86,7 @@ public class AuthService {
 
         //log.info(request.displayName());
 
-        EmailVerification emailVerificationRequestBody = emailVerificationRepository.save(new EmailVerification(
+        emailVerificationRepository.save(new EmailVerification(
                 saved,
                 displayName,
                 passwordEncoder.encode(emailCode),
@@ -100,7 +105,7 @@ public class AuthService {
 
         Account foundAccount = repository.findByEmail(email).orElseThrow(InvalidCredentialsException::new);
 
-        if (foundAccount.getStatus() == AccountStatus.PENDING) {
+        if (foundAccount.getStatus() == AccountStatus.PENDING || foundAccount.getStatus() == AccountStatus.AWAIT_VERIFICATION) {
             throw new AccountStillPendingException();
         } else if (foundAccount.getStatus() == AccountStatus.BANNED) throw new AccountBannedException();
 

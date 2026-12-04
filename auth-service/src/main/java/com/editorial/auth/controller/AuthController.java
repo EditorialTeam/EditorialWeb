@@ -4,6 +4,7 @@ import com.editorial.auth.dto.account.GetAccountsResponse;
 import com.editorial.auth.dto.auth.*;
 import com.editorial.auth.dto.token.RefreshRequest;
 import com.editorial.auth.dto.token.RefreshResponse;
+import com.editorial.auth.exception.InvalidEmailCodeException;
 import com.editorial.auth.model.entity.EmailVerification;
 import com.editorial.auth.producer.RegistrationEventProducer;
 import com.editorial.auth.service.AccountService;
@@ -39,9 +40,11 @@ public class AuthController {
     }
 
     @PostMapping("/verify")
-    @ResponseStatus(HttpStatus.CREATED)
+    @ResponseStatus(HttpStatus.NO_CONTENT)
     public void verify(@RequestBody VerifyCodeRequest verifyCodeRequest) {
-        emailVerificationService.verifyEmail(verifyCodeRequest.email(), verifyCodeRequest.emailCode());
+        if (!emailVerificationService.verifyEmail(verifyCodeRequest.email(), verifyCodeRequest.emailCode())) {
+            throw new InvalidEmailCodeException();
+        }
     }
 
     @PostMapping("/register")
