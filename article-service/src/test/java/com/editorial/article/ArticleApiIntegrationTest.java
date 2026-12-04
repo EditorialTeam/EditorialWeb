@@ -77,6 +77,58 @@ public class ArticleApiIntegrationTest {
     }
 
     @Test
+    void shouldAllowGuestsToReadOnlyPublishedArticles() throws Exception {
+        Article published = articleRepository.save(new Article("Public", "Content", 10L, ArticleStatus.PUBLISHED));
+        Article draft = articleRepository.save(new Article("Draft", "Private", 10L, ArticleStatus.DRAFT));
+        when(userProfileClient.getUserProfileInfo(any())).thenReturn(Map.of());
+
+        mockMvc.perform(get("/api/articles").param("status", "DRAFT"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].articleId").value(published.getId()));
+        mockMvc.perform(get("/api/articles/" + published.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("Public"));
+        mockMvc.perform(get("/api/articles/" + draft.getId()))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void shouldAllowGuestCommentsOnlyForPublishedArticles() throws Exception {
+        Article published = articleRepository.save(new Article("Public", "Content", 10L, ArticleStatus.PUBLISHED));
+        Article draft = articleRepository.save(new Article("Draft", "Private", 10L, ArticleStatus.DRAFT));
+        when(userProfileClient.getUserProfileInfo(any())).thenReturn(Map.of());
+
+        mockMvc.perform(get("/api/articles/" + published.getId() + "/comments"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content").isArray());
+        mockMvc.perform(get("/api/articles/" + published.getId() + "/comments/1/replies"))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/articles/" + draft.getId() + "/comments"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/articles/" + draft.getId() + "/comments/1/replies"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void shouldKeepPersonalArticlesAndWritesProtected() throws Exception {
+        mockMvc.perform(get("/api/articles/my"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/articles")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Title\",\"content\":\"Content\"}"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/articles/1/comments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"content\":\"Comment\"}"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/editor/articles"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/articles/1/reactions"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void shouldCreateArticleAndPersistInDatabase() throws Exception {
         CreateArticleRequest request = new CreateArticleRequest("Integration Article Title", "Integration Article Content");
 

@@ -37,7 +37,8 @@ public class ArticleController {
 
         Pageable request = PageRequest.of(page, size, Sort.by("id").ascending());
 
-        return ResponseEntity.ok(service.getAll(request, status, authorAccountId, jwt.getClaimAsString("role")));
+        String role = jwt == null ? "GUEST" : jwt.getClaimAsString("role");
+        return ResponseEntity.ok(service.getAll(request, status, authorAccountId, role));
     }
 
     @GetMapping("/my")
@@ -52,7 +53,9 @@ public class ArticleController {
     @GetMapping("/{id}")
     public GetArticlesResponse getArticleById(@PathVariable long id,
                                   @AuthenticationPrincipal Jwt jwt) {
-        return service.findById(id, jwt.getClaimAsString("role"), Long.parseLong(jwt.getSubject()));
+        String role = jwt == null ? "GUEST" : jwt.getClaimAsString("role");
+        long accountId = jwt == null ? 0L : Long.parseLong(jwt.getSubject());
+        return service.findById(id, role, accountId);
     }
 
     @PostMapping

@@ -25,6 +25,11 @@ public class UserController {
         this.service = service;
     }
 
+    @GetMapping("/{accountId}")
+    public ResponseEntity<GetUserProfileResponse> getPublicProfile(@PathVariable Long accountId) {
+        return ResponseEntity.ok(service.getUserProfile(accountId));
+    }
+
     @GetMapping("/me")
     public ResponseEntity<GetUserProfileResponse> getProfile(@AuthenticationPrincipal Jwt jwt) {
         return ResponseEntity.ok(service.getUserProfile(Long.parseLong(Objects.requireNonNull(jwt.getSubject()))));

@@ -17,6 +17,9 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(HttpMethod.GET, "/api/articles/my").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/articles", "/api/articles/{id}").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/articles/*/comments", "/api/articles/*/comments/*/replies").permitAll()
                         .requestMatchers("/api/articles/*/comments/**").authenticated()
                         .requestMatchers("/api/articles/*/reactions/**").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/articles", "/api/articles/**").authenticated()

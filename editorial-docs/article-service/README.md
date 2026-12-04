@@ -1,12 +1,12 @@
 # article-service API
 
-Через gateway запросы идут на `http://localhost:8080`. Внутренний адрес сервиса в Compose — `http://article-service:8080`. Все маршруты ниже требуют `Authorization: Bearer <accessToken>` от auth-service. Сервис берёт ID аккаунта из `sub`, роль — из `role`.
+Через gateway запросы идут на `http://localhost:8080`. Внутренний адрес сервиса в Compose — `http://article-service:8080`. Список опубликованных статей, опубликованная статья по ID, её комментарии и ответы доступны без JWT. Для остальных маршрутов нужен `Authorization: Bearer <accessToken>` от auth-service. При наличии JWT сервис берёт ID аккаунта из `sub`, роль — из `role`.
 
 | Метод | Путь | Доступ по текущему коду | Успешный ответ |
 | --- | --- | --- | --- |
-| GET | `/api/articles` | `USER` и `AUTHOR` видят только `PUBLISHED`. `EDITOR` и `ADMIN` могут выбирать статус | `200`, страница статей |
+| GET | `/api/articles` | Гости, `USER` и `AUTHOR` видят только `PUBLISHED`. `EDITOR` и `ADMIN` могут выбирать статус | `200`, страница статей |
 | GET | `/api/articles/my` | Любая роль с токеном. Только статьи своего аккаунта | `200`, страница статей |
-| GET | `/api/articles/{id}` | `PUBLISHED` доступен всем с токеном. `ADMIN` видит любую статью, `AUTHOR` — свою в любом статусе, `EDITOR` — также `PENDING_REVIEW` | `200`, статья |
+| GET | `/api/articles/{id}` | `PUBLISHED` доступен без JWT. `ADMIN` видит любую статью, `AUTHOR` — свою в любом статусе, `EDITOR` — также `PENDING_REVIEW` | `200`, статья |
 | POST | `/api/articles` | `AUTHOR`, `EDITOR`, `ADMIN`. Создаёт статью со своим ID аккаунта | `201`, статья в `DRAFT` |
 | PUT, PATCH | `/api/articles/{id}` | `AUTHOR` для своих `DRAFT` и `REJECTED`. `EDITOR` и `ADMIN` для любых `DRAFT`, `REJECTED` и `PENDING_REVIEW` | `200`, обновлённая статья |
 | DELETE | `/api/articles/{id}` | `AUTHOR` для своих статей вне `PENDING_REVIEW`. `EDITOR` и `ADMIN` для любых статей | `204` |
@@ -27,7 +27,7 @@
 | `status` | `PUBLISHED` для `USER`/`AUTHOR`; любой для `EDITOR`/`ADMIN` | Точное значение `DRAFT`, `PENDING_REVIEW`, `PUBLISHED`, `REJECTED` или `ARCHIVED`; выбор статуса учитывается только для `EDITOR`/`ADMIN` |
 | `authorAccountId` | Любой автор | Числовой ID аккаунта автора |
 
-Для `USER` и `AUTHOR` сервис принудительно использует `PUBLISHED`, даже если передан другой статус. `EDITOR` и `ADMIN` могут передать `status=PUBLISHED` для опубликованной ленты, другой статус для фильтрации или не задавать его для всех статусов. Фильтр `authorAccountId` применяется вместе с итоговым статусом. Собственные черновики автор получает через `/api/articles/my` или чтение по ID.
+Для гостей, `USER` и `AUTHOR` сервис принудительно использует `PUBLISHED`, даже если передан другой статус. `EDITOR` и `ADMIN` могут передать `status=PUBLISHED` для опубликованной ленты, другой статус для фильтрации или не задавать его для всех статусов. Фильтр `authorAccountId` применяется вместе с итоговым статусом. Собственные черновики автор получает через `/api/articles/my` или чтение по ID.
 
 `GET /api/articles/my` фильтрует по `sub` и сортирует по времени создания от старых статей к новым. `GET /api/editor/articles` выбирает только `PENDING_REVIEW` и сортирует по времени создания, затем по `id`. Для обоих списков `page` и `size` по умолчанию равны `0` и `20`. Во всех трёх списках требуется `page >= 0` и `size` от 1 до 100.
 
@@ -155,13 +155,13 @@ curl -X DELETE "http://localhost:8080/api/articles/file/1/10" -H "Authorization:
 
 ## Комментарии
 
-Комментарии обслуживает article-service через тот же gateway. Для всех запросов нужен `Authorization: Bearer <accessToken>`.
+Комментарии обслуживает article-service через тот же gateway. Чтение корневых комментариев и ответов к опубликованным статьям доступно без JWT. Для записи нужен `Authorization: Bearer <accessToken>`.
 
 | Метод | Путь | Доступ | Успешный ответ |
 | --- | --- | --- | --- |
 | POST | `/api/articles/{articleId}/comments` | Любая роль с JWT. Статья должна быть в `PUBLISHED` | `201`, `GetCommentsResponse` |
-| GET | `/api/articles/{articleId}/comments` | Любая роль с действительным JWT | `200`, страница корневых комментариев |
-| GET | `/api/articles/{articleId}/comments/{rootCommentId}/replies` | Любая роль с действительным JWT | `200`, страница непосредственных ответов |
+| GET | `/api/articles/{articleId}/comments` | Без JWT — только для `PUBLISHED`; с JWT — прежние правила чтения | `200`, страница корневых комментариев |
+| GET | `/api/articles/{articleId}/comments/{rootCommentId}/replies` | Без JWT — только для `PUBLISHED`; с JWT — прежние правила чтения | `200`, страница непосредственных ответов |
 | PATCH | `/api/articles/{articleId}/comments/{commentId}` | Любая роль с JWT. Текст меняется только у автора комментария | `200`, объект с текущим `content` |
 | DELETE | `/api/articles/{articleId}/comments/{commentId}` | Любая роль с JWT. Дополнительные условия приведены ниже | `204` |
 
@@ -213,7 +213,7 @@ curl -X DELETE "http://localhost:8080/api/articles/file/1/10" -H "Authorization:
 
 Имена авторов списков запрашиваются пакетно у user-service через внутренний API профилей. При отсутствии имени или ошибке получения профилей `authorDisplayName` равен `null`.
 
-Чтение списков фильтрует записи по ID статьи и родителя. Статус статьи и правила доступа к статье по ID здесь отдельно не проверяются. Для отсутствующей статьи или родителя возвращается пустая страница. Удалённые комментарии включаются в списки с `deleted: true`.
+Чтение списков фильтрует записи по ID статьи и родителя. Для гостя сначала применяется существующая проверка доступа к статье: доступен только `PUBLISHED`, скрытая статья даёт `403`, отсутствующая — `404`. Для запроса с JWT отдельная проверка статуса и видимости статьи не добавляется: для отсутствующей статьи или родителя возвращается пустая страница. Для гостя отсутствующий родитель у доступной статьи также даёт пустую страницу. Удалённые комментарии включаются в списки с `deleted: true`.
 
 ### Редактирование и удаление
 

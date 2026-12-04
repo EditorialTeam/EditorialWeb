@@ -4,6 +4,7 @@ import com.editorial.article.dto.comment.GetCommentsResponse;
 import com.editorial.article.dto.comment.PatchComment;
 import com.editorial.article.dto.comment.PostCommentRequest;
 import com.editorial.article.service.CommentService;
+import com.editorial.article.service.ArticleService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -20,9 +21,11 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/articles")
 public class CommentController {
     private final CommentService service;
+    private final ArticleService articleService;
 
-    public CommentController(CommentService service) {
+    public CommentController(CommentService service, ArticleService articleService) {
         this.service = service;
+        this.articleService = articleService;
     }
 
     @PostMapping("/{articleId}/comments")
@@ -37,7 +40,11 @@ public class CommentController {
     @ResponseStatus(HttpStatus.OK)
     public Page<GetCommentsResponse> getRootComments(@Min(0) @RequestParam(defaultValue = "0", name="page") int page,
                                                      @Min(1) @Max(100) @RequestParam(defaultValue = "20", name="size") int size,
-                                                     @PathVariable long articleId) {
+                                                     @PathVariable long articleId,
+                                                     @AuthenticationPrincipal Jwt jwt) {
+        if (jwt == null) {
+            articleService.findById(articleId, "GUEST", 0L);
+        }
         return service.getRootComments(articleId, PageRequest.of(page, size, Sort.by("createdAt").descending().and(Sort.by("id").ascending())));
     }
 
@@ -46,7 +53,11 @@ public class CommentController {
     public Page<GetCommentsResponse> getReplies(@Min(0) @RequestParam(defaultValue = "0", name="page") int page,
                                                 @Min(1) @Max(100) @RequestParam(defaultValue = "20", name="size") int size,
                                                 @PathVariable long articleId,
-                                                @PathVariable long rootCommentId) {
+                                                @PathVariable long rootCommentId,
+                                                @AuthenticationPrincipal Jwt jwt) {
+        if (jwt == null) {
+            articleService.findById(articleId, "GUEST", 0L);
+        }
         return service.getReplies(articleId, rootCommentId,
                 PageRequest.of(page, size,
                         Sort.by("createdAt").descending().and(Sort.by("id").ascending())));
