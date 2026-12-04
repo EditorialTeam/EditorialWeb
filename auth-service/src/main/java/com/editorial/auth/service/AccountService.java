@@ -115,9 +115,10 @@ public class AccountService {
         }
     }
 
+    @CacheEvict(cacheNames = "accountById", allEntries = true)
     @Transactional
     public void cleanUpExpiredAccounts() {
-        List<Account> expiredAccounts = emailVerificationRepository.findExpiredAccountsForUpdate(Instant.now().minusSeconds(3600));
+        List<Account> expiredAccounts = emailVerificationRepository.findExpiredAccountsForUpdate(AccountStatus.AWAIT_VERIFICATION, Instant.now().minusSeconds(3600));
         Set<Long> accountIds = new HashSet<>();
         for (Account account : expiredAccounts) {
             accountIds.add(account.getId());

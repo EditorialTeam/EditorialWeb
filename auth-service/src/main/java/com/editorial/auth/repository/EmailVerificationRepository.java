@@ -2,6 +2,7 @@ package com.editorial.auth.repository;
 
 import com.editorial.auth.model.entity.Account;
 import com.editorial.auth.model.entity.EmailVerification;
+import com.editorial.auth.model.enums.AccountStatus;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -22,14 +23,18 @@ public interface EmailVerificationRepository extends JpaRepository<EmailVerifica
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
-        SELECT a
-        FROM Account a
-        WHERE EXISTS (
-            SELECT ev.id
-            FROM EmailVerification ev
-            WHERE ev.account = a
-              AND ev.lastSentAt < :threshold
-        )
-        """)
-    List<Account> findExpiredAccountsForUpdate(Instant threshold);
+    SELECT a
+    FROM Account a
+    WHERE a.status = :status
+      AND EXISTS (
+          SELECT ev.id
+          FROM EmailVerification ev
+          WHERE ev.account = a
+            AND ev.lastSentAt < :threshold
+      )
+    """)
+    List<Account> findExpiredAccountsForUpdate(
+            AccountStatus status,
+            Instant threshold
+    );
 }
