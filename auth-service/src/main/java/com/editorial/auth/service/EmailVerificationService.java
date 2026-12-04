@@ -54,20 +54,26 @@ public class EmailVerificationService {
 
     @Transactional
     public void resend(String email) {
-        EmailVerification emailVerification = repository.findByAccountEmail(email).orElseThrow(AccountNotFoundException::new);
-        Account foundAccount = accountRepository.findByEmail(email).orElseThrow(AccountNotFoundException::new);
+        Account foundAccount = accountRepository.findByEmailForUpdate(email).orElseThrow(AccountNotFoundException::new);
 
         if (foundAccount.getStatus() != AccountStatus.AWAIT_VERIFICATION) throw new AccountAlreadyExistsException("Already exists");
 
-        if (Instant.now().isBefore(emailVerification.getTimeoutUntil()) ||
-                Duration.between(emailVerification.getLastSentAt(), Instant.now())
-                        .compareTo(Duration.ofSeconds(60)) >= 0) throw new AccountTimedOutException();
+        EmailVerification emailVerification = repository.findByAccountEmail(email).orElseThrow(AccountNotFoundException::new);
+
+        Instant now = Instant.now();
+
+        if ((emailVerification.getTimeoutUntil() != null && now.isBefore(emailVerification.getTimeoutUntil())) ||
+                Duration.between(emailVerification.getLastSentAt(), now)
+                        .compareTo(Duration.ofSeconds(60)) < 0) throw new AccountTimedOutException();
 
         String emailCode = generateEmailCode();
 
         emailVerification.setCodeHash(passwordEncoder.encode(emailCode));
 
         mailClient.sendCode(new SendVerificationCodeRequest(email, emailCode));
+
+        emailVerification.setLastSentAt(now);
+        emailVerification.setExpiresAt(now.plusSeconds(900));
     }
 
     @Transactional
@@ -81,14 +87,16 @@ public class EmailVerificationService {
 
     @Transactional
     public VerificationStatus verifyEmail(String email, String emailCode) {
-        EmailVerification verification = repository.findByAccountEmail(email).orElseThrow(AccountNotFoundException::new);
-        Account foundAccount = accountRepository.findByEmail(email).orElseThrow(AccountNotFoundException::new);
+        Account foundAccount = accountRepository.findByEmailForUpdate(email).orElseThrow(AccountNotFoundException::new);
 
         if (foundAccount.getStatus() != AccountStatus.AWAIT_VERIFICATION) throw new AccountAlreadyExistsException("Already exists");
-        if (Instant.now().isBefore(verification.getTimeoutUntil())) throw new AccountTimedOutException();
+
+        EmailVerification verification = repository.findByAccountEmail(email).orElseThrow(AccountNotFoundException::new);
+
+        if (verification.getTimeoutUntil() != null && Instant.now().isBefore(verification.getTimeoutUntil())) throw new AccountTimedOutException();
 
         if (passwordEncoder.matches(emailCode, verification.getCodeHash())
-                && verification.getAttempts() != 3 && Instant.now().isBefore(verification.getExpiresAt())) {
+                && verification.getAttempts() != 2 && Instant.now().isBefore(verification.getExpiresAt())) {
             Account saved = verification.getAccount();
             saved.setStatus(AccountStatus.PENDING);
 
@@ -103,10 +111,10 @@ public class EmailVerificationService {
             ));
             return VerificationStatus.SUCCESS;
         } else if (!passwordEncoder.matches(emailCode, verification.getCodeHash())
-                && verification.getAttempts() < 3) {
+                && verification.getAttempts() < 2) {
             verification.setAttempts(verification.getAttempts() + 1);
             return VerificationStatus.CODE_DOES_NOT_MATCH;
-        } else if (!Instant.now().isBefore(verification.getExpiresAt()) && verification.getAttempts() < 3) {
+        } else if (!Instant.now().isBefore(verification.getExpiresAt()) && verification.getAttempts() < 2) {
             return VerificationStatus.CODE_EXPIRED;
         }
         else {

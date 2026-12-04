@@ -24,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Optional;
@@ -62,7 +63,7 @@ public class AuthService {
         String email = request.email().strip().toLowerCase(Locale.ROOT);
         String username = request.username();
 
-        Account saved = repository.findByEmail(email).orElse(null);
+        Account saved = repository.findByEmailForUpdate(email).orElse(null);
 
         if (saved == null) {
             if (repository.existsByUsername(username)) {
@@ -80,11 +81,17 @@ public class AuthService {
                 throw new AccountAlreadyExistsException("User already exists");
             }
 
-            emailVerificationRepository.findByAccountEmail(email)
-                    .ifPresent(verification -> {
-                        emailVerificationRepository.delete(verification);
-                        emailVerificationRepository.flush();
-                    });
+            EmailVerification linkedEmailVerification = emailVerificationRepository.findByAccountEmail(email).get();
+
+            if ((linkedEmailVerification.getTimeoutUntil() != null && Instant.now().isBefore(linkedEmailVerification.getTimeoutUntil())) || Duration.between(linkedEmailVerification.getLastSentAt(), Instant.now())
+                    .compareTo(Duration.ofSeconds(1200)) < 0) throw new AccountTimedOutException();
+
+            saved.setEmail(email);
+            saved.setPasswordHash(passwordEncoder.encode(request.password()));
+            saved.setUsername(username);
+
+            emailVerificationRepository.delete(linkedEmailVerification);
+            emailVerificationRepository.flush();
         }
 
         String emailCode = emailVerificationService.generateEmailCode();

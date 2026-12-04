@@ -90,4 +90,8 @@ public class Account {
     }
 
     public void setStatus(AccountStatus status) {this.status = status;}
+
+    public void setPasswordHash(String passwordHash) {
+        this.passwordHash = passwordHash;
+    }
 }
