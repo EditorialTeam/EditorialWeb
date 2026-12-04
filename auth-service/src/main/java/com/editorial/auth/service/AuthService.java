@@ -36,6 +36,7 @@ public class AuthService {
     private final EmailVerificationRepository emailVerificationRepository;
     private final JwtService jwtService;
     private final RefreshTokenService tokenService;
+    private final EmailVerificationService emailVerificationService;
 
     @Value("${app.jwt.access-token-expiration-seconds}")
     private String accessTokenTtl;
@@ -45,13 +46,15 @@ public class AuthService {
             AccountRepository repository,
             JwtService jwtService,
             RefreshTokenService tokenService,
-            EmailVerificationRepository emailVerificationRepository
+            EmailVerificationRepository emailVerificationRepository,
+            EmailVerificationService emailVerificationService
     ) {
         this.passwordEncoder = passwordEncoder;
         this.repository = repository;
         this.jwtService = jwtService;
         this.tokenService = tokenService;
         this.emailVerificationRepository = emailVerificationRepository;
+        this.emailVerificationService = emailVerificationService;
     }
 
     @Transactional
@@ -84,8 +87,8 @@ public class AuthService {
                     });
         }
 
-        String emailCode = String.format(
-                Locale.ROOT, "%06d", new SecureRandom().nextInt(1_000_000));
+        String emailCode = emailVerificationService.generateEmailCode();
+
         Instant now = Instant.now();
 
         emailVerificationRepository.save(new EmailVerification(

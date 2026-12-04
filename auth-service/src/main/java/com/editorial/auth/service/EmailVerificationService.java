@@ -10,6 +10,7 @@ import com.editorial.auth.model.entity.OutboxEvent;
 import com.editorial.auth.model.enums.AccountStatus;
 import com.editorial.auth.model.enums.VerificationStatus;
 import com.editorial.auth.producer.event.ProfileCreationRequested;
+import com.editorial.auth.repository.AccountRepository;
 import com.editorial.auth.repository.EmailVerificationRepository;
 import com.editorial.auth.repository.OutboxRepository;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -17,13 +18,16 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
+import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Locale;
 import java.util.UUID;
 
 @Service
 public class EmailVerificationService {
     private final EmailVerificationRepository repository;
+    private final AccountRepository accountRepository;
     private final RestMailClient mailClient;
     private final PasswordEncoder passwordEncoder;
     private final OutboxRepository outboxRepository;
@@ -33,22 +37,42 @@ public class EmailVerificationService {
                                     RestMailClient mailClient,
                                     PasswordEncoder passwordEncoder,
                                     OutboxRepository outboxRepository,
-                                    ObjectMapper objectMapper) {
+                                    ObjectMapper objectMapper,
+                                    AccountRepository accountRepository) {
         this.repository = repository;
         this.mailClient = mailClient;
         this.passwordEncoder = passwordEncoder;
         this.outboxRepository = outboxRepository;
         this.objectMapper = objectMapper;
+        this.accountRepository = accountRepository;
+    }
+
+    public String generateEmailCode() {
+        return String.format(
+                Locale.ROOT, "%06d", new SecureRandom().nextInt(1_000_000));
+    }
+
+    @Transactional
+    public void resend(String email) {
+        EmailVerification emailVerification = repository.findByAccountEmail(email).orElseThrow(AccountNotFoundException::new);
+        Account foundAccount = accountRepository.findByEmail(email).orElseThrow(AccountNotFoundException::new);
+
+        if (foundAccount.getStatus() != AccountStatus.AWAIT_VERIFICATION) throw new AccountAlreadyExistsException("Already exists");
+
+        if (Instant.now().isBefore(emailVerification.getTimeoutUntil()) ||
+                Duration.between(emailVerification.getLastSentAt(), Instant.now())
+                        .compareTo(Duration.ofSeconds(60)) >= 0) throw new AccountTimedOutException();
+
+        String emailCode = generateEmailCode();
+
+        emailVerification.setCodeHash(passwordEncoder.encode(emailCode));
+
+        mailClient.sendCode(new SendVerificationCodeRequest(email, emailCode));
     }
 
     @Transactional
     public void sendCode(SendVerificationCodeRequest request) {
         EmailVerification emailVerification = repository.findByAccountEmail(request.email()).orElseThrow(AccountNotFoundException::new);
-
-
-        if (Instant.now().isBefore(emailVerification.getTimeoutUntil()) ||
-                Duration.between(emailVerification.getLastSentAt(), Instant.now())
-                        .compareTo(Duration.ofSeconds(60)) >= 0) throw new AccountTimedOutException();
 
         emailVerification.setLastSentAt(Instant.now());
 
@@ -58,8 +82,10 @@ public class EmailVerificationService {
     @Transactional
     public VerificationStatus verifyEmail(String email, String emailCode) {
         EmailVerification verification = repository.findByAccountEmail(email).orElseThrow(AccountNotFoundException::new);
+        Account foundAccount = accountRepository.findByEmail(email).orElseThrow(AccountNotFoundException::new);
 
-        if (Instant.now().isBefore(verification.getTimeoutUntil())) return VerificationStatus.TIMEOUT;
+        if (foundAccount.getStatus() != AccountStatus.AWAIT_VERIFICATION) throw new AccountAlreadyExistsException("Already exists");
+        if (Instant.now().isBefore(verification.getTimeoutUntil())) throw new AccountTimedOutException();
 
         if (passwordEncoder.matches(emailCode, verification.getCodeHash())
                 && verification.getAttempts() != 3 && Instant.now().isBefore(verification.getExpiresAt())) {

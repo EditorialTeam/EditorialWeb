@@ -41,6 +41,12 @@ public class AuthController {
         return ResponseEntity.ok(new AuthMeResponse(account.role(), account.status()));
     }
 
+    @PostMapping("/resend")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void resend(@RequestBody ResendRequest request) {
+        emailVerificationService.resend(request.email());
+    }
+
     @PostMapping("/verify")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void verify(@RequestBody VerifyCodeRequest verifyCodeRequest) {
@@ -50,7 +56,6 @@ public class AuthController {
             case VerificationStatus.CODE_DOES_NOT_MATCH -> throw new InvalidEmailCodeException();
             case VerificationStatus.CODE_EXPIRED -> throw new VerificationCodeExpiredException();
             case VerificationStatus.OUT_OF_ATTEMPTS -> throw new NotEnoughAttempsException();
-            case VerificationStatus.TIMEOUT -> throw new AccountTimedOutException();
         }
     }
 
