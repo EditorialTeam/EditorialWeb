@@ -1,6 +1,6 @@
 # EditorialWeb
 
-Бэкенд редакционной системы с регистрацией, профилями и аватарами, статьями и изображениями, комментариями, реакциями и очередью модерации.
+Бэкенд редакционной системы с регистрацией и подтверждением почты, профилями и аватарами, статьями и изображениями, комментариями, реакциями и очередью модерации.
 
 - [Документация всех сервисов и API](editorial-docs/README.md)
 - [Запуск, конфигурация, сборка и деплой](editorial-docs/operations.md)
@@ -9,13 +9,14 @@
 
 | Модуль | Назначение |
 | --- | --- |
-| `gateway-service` | Единая HTTP-точка входа и CORS |
-| `auth-service` | Аккаунты, JWT, refresh tokens и управление ролями |
-| `user-service` | Профили, аватары и внутренний пакетный API профилей |
-| `article-service` | Статьи, модерация, комментарии, реакции, обложки и изображения |
-| `file-service` | Загрузка, скачивание и удаление изображений в MinIO |
+| [gateway-service](editorial-docs/gateway-service/README.md) | Единая HTTP-точка входа и CORS |
+| [auth-service](editorial-docs/auth-service/README.md) | Аккаунты, подтверждение почты, JWT, refresh tokens, роли и очистка неподтверждённых регистраций |
+| [mail-service](editorial-docs/mail-service/README.md) | Отправка кодов подтверждения через SMTP |
+| [user-service](editorial-docs/user-service/README.md) | Профили, аватары и внутренний пакетный API профилей |
+| [article-service](editorial-docs/article-service/README.md) | Статьи, модерация, комментарии, реакции, обложки и изображения |
+| [file-service](editorial-docs/file-service/README.md) | Загрузка, скачивание и удаление изображений в MinIO |
 
-Сервисы написаны на Java / Spring Boot. Аккаунты, профили и статьи используют отдельные PostgreSQL и миграции Flyway. Kafka передаёт события регистрации, MinIO хранит изображения. Dockerfile сервисов используют JDK/JRE 21.
+Шесть сервисов написаны на Java / Spring Boot. Аккаунты, профили и статьи используют отдельные PostgreSQL и миграции Flyway. Kafka передаёт события создания профиля после подтверждения почты, MinIO хранит изображения. Auth-, user- и article-service используют локальные Caffeine-кеши. Dockerfile сервисов используют JDK/JRE 21.
 
 ## Локальный запуск
 
@@ -36,18 +37,48 @@ docker compose up -d --build
 docker compose ps
 ```
 
-Gateway принимает запросы на `http://localhost:8080`. Консоль MinIO доступна на `http://127.0.0.1:9001`: войдите с реквизитами из `.env` и создайте bucket `editorial-media`. Автоматическое создание bucket в текущем коде отсутствует.
+Gateway принимает запросы на [http://localhost:8080](http://localhost:8080). Консоль MinIO доступна на [http://127.0.0.1:9001](http://127.0.0.1:9001): войдите с реквизитами из `.env` и создайте bucket `editorial-media`. Автоматическое создание bucket в текущем коде отсутствует.
+
+Письма по умолчанию перехватываются локальным Mailpit и доступны на [http://127.0.0.1:8025](http://127.0.0.1:8025). Реальным получателям они не отправляются. Для внешнего SMTP в `.env.example` есть настройки Яндекс Почты; [параметры mail-service](editorial-docs/mail-service/README.md#smtp-и-локальная-почта) описаны отдельно.
 
 JWT выдаёт auth-service, а user-service и article-service проверяют их по публичным ключам auth-service. Другие HTTP-порты приложений на хост не опубликованы.
 
 Сервис `secrets-gen` создаёт ключи auth-service в томе `auth_keys`, а сервисы с PostgreSQL применяют миграции Flyway при запуске. Kafka используется для создания профиля и активации аккаунта. Имена авторов статей и комментариев article-service получает по внутреннему HTTP API user-service.
 
-Для первого запроса зарегистрируйте аккаунт через `POST /api/auth/register`, дождитесь активации и получите JWT через `POST /api/auth/login`. Новые аккаунты получают роль `USER`. Назначение ролей описано в [разделе управления аккаунтами](editorial-docs/auth-service/README.md#управление-аккаунтами).
+## Регистрация и вход
+
+1. Вызовите `POST /api/auth/register` с `username`, `email`, `password` и `displayName`. Аккаунт создаётся с ролью `USER` в статусе `AWAIT_VERIFICATION`. Ответ — `200` без тела; код в HTTP-ответ не попадает.
+2. Найдите шестизначный код в письме через Mailpit или свой почтовый ящик при настроенном SMTP. Код действует 15 минут.
+3. Вызовите `POST /api/auth/verify` с `email` и строковым `emailCode`. Успешный ответ — `204`; аккаунт переходит в `PENDING`, запускается создание профиля через Kafka.
+4. После перехода в `ACTIVE` вызовите `POST /api/auth/login` с email и паролем. Ответ содержит access token и refresh token. Для защищённых запросов передавайте `Authorization: Bearer <accessToken>`.
+
+Пример тела регистрации:
+
+```json
+{
+  "username": "ivan",
+  "email": "ivan@example.com",
+  "password": "example-password",
+  "displayName": "Иван Иванов"
+}
+```
+
+Повторная отправка доступна через `POST /api/auth/resend` с `email` не раньше чем через 60 секунд после последней отправки. Лимиты попыток, блокировки и повторная регистрация описаны в [подтверждении почты](editorial-docs/auth-service/README.md#подтверждение-почты). Cleanup запускается с интервалом 5 минут после завершения предыдущего прохода и удаляет аккаунты `AWAIT_VERIFICATION`, если после последней отправки кода прошло больше часа.
+
+Назначение ролей и блокировка аккаунтов описаны в [разделе управления аккаунтами](editorial-docs/auth-service/README.md#управление-аккаунтами).
+
+## Проверки и диагностика
+
+Для запуска тестов нужны JDK 21, Maven и Docker для PostgreSQL в Testcontainers. Из корня проекта:
+
+```sh
+mvn -B clean test
+```
 
 В случае ошибки проверьте логи соответствующего сервиса.
 
 ```sh
-docker compose logs --tail 100 gateway-service auth-service user-service article-service file-service
+docker compose logs --tail 100 gateway-service auth-service mail-service user-service article-service file-service
 ```
 
 Полные переменные окружения, адреса баз, команды сборки и текущие ограничения описаны в [инструкции эксплуатации](editorial-docs/operations.md). Фронтенд в этот репозиторий и Compose не входит.
