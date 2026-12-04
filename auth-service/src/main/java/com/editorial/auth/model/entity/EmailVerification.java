@@ -30,6 +30,9 @@ public class EmailVerification {
     @Column(name="last_sent_at")
     private Instant lastSentAt;
 
+    @Column(name = "timeout_until")
+    private Instant timeoutUntil;
+
     @Column(nullable = false)
     private int attempts;
 
@@ -80,6 +83,10 @@ public class EmailVerification {
         this.lastSentAt = lastSentAt;
     }
 
+    public void setTimeoutUntil(Instant timeoutUntil) {
+        this.timeoutUntil = timeoutUntil;
+    }
+
     public long getId() {
         return id;
     }
@@ -110,5 +117,9 @@ public class EmailVerification {
 
     public int getAttempts() {
         return attempts;
+    }
+
+    public Instant getTimeoutUntil() {
+        return timeoutUntil;
     }
 }

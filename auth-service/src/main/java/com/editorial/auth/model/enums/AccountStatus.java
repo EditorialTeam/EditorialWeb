@@ -4,5 +4,5 @@ public enum AccountStatus {
     PENDING,
     ACTIVE,
     BANNED,
-    AWAITING_VERIFICATION
+    AWAIT_VERIFICATION
 }

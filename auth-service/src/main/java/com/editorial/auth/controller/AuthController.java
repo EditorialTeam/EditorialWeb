@@ -4,8 +4,11 @@ import com.editorial.auth.dto.account.GetAccountsResponse;
 import com.editorial.auth.dto.auth.*;
 import com.editorial.auth.dto.token.RefreshRequest;
 import com.editorial.auth.dto.token.RefreshResponse;
-import com.editorial.auth.model.entity.EmailVerification;
-import com.editorial.auth.producer.RegistrationEventProducer;
+import com.editorial.auth.exception.AccountTimedOutException;
+import com.editorial.auth.exception.InvalidEmailCodeException;
+import com.editorial.auth.exception.NotEnoughAttempsException;
+import com.editorial.auth.exception.VerificationCodeExpiredException;
+import com.editorial.auth.model.enums.VerificationStatus;
 import com.editorial.auth.service.AccountService;
 import com.editorial.auth.service.AuthService;
 import com.editorial.auth.service.EmailVerificationService;
@@ -38,10 +41,22 @@ public class AuthController {
         return ResponseEntity.ok(new AuthMeResponse(account.role(), account.status()));
     }
 
+    @PostMapping("/resend")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void resend(@RequestBody ResendRequest request) {
+        emailVerificationService.resend(request.email());
+    }
+
     @PostMapping("/verify")
-    @ResponseStatus(HttpStatus.CREATED)
+    @ResponseStatus(HttpStatus.NO_CONTENT)
     public void verify(@RequestBody VerifyCodeRequest verifyCodeRequest) {
-        emailVerificationService.verifyEmail(verifyCodeRequest.email(), verifyCodeRequest.emailCode());
+        VerificationStatus decision = emailVerificationService.verifyEmail(verifyCodeRequest.email(), verifyCodeRequest.emailCode());
+
+        switch(decision) {
+            case VerificationStatus.CODE_DOES_NOT_MATCH -> throw new InvalidEmailCodeException();
+            case VerificationStatus.CODE_EXPIRED -> throw new VerificationCodeExpiredException();
+            case VerificationStatus.OUT_OF_ATTEMPTS -> throw new NotEnoughAttempsException();
+        }
     }
 
     @PostMapping("/register")
