@@ -37,7 +37,7 @@ docker compose up -d --build
 docker compose ps
 ```
 
-Gateway принимает запросы на [http://localhost:8080](http://localhost:8080). Консоль MinIO доступна на [http://127.0.0.1:9001](http://127.0.0.1:9001): войдите с реквизитами из `.env` и создайте bucket `editorial-media`. Автоматическое создание bucket в текущем коде отсутствует.
+Gateway принимает запросы на [http://localhost:8080](http://localhost:8080). Консоль MinIO доступна на [http://127.0.0.1:9001](http://127.0.0.1:9001): войдите с реквизитами из `.env` и создайте bucket `editorial-media`.
 
 Письма по умолчанию перехватываются локальным Mailpit и доступны на [http://127.0.0.1:8025](http://127.0.0.1:8025). Реальным получателям они не отправляются. Для внешнего SMTP в `.env.example` есть настройки Яндекс Почты; [параметры mail-service](editorial-docs/mail-service/README.md#smtp-и-локальная-почта) описаны отдельно.
 
@@ -83,4 +83,4 @@ mvn -B clean test
 docker compose logs --tail 100 gateway-service auth-service mail-service user-service article-service file-service
 ```
 
-Полные переменные окружения, адреса баз, команды сборки и текущие ограничения описаны в [инструкции эксплуатации](editorial-docs/operations.md). Фронтенд в этот репозиторий и Compose не входит.
+Полные переменные окружения, адреса баз, команды сборки описаны в [инструкции эксплуатации](editorial-docs/operations.md). Репозиторий содержит backend-сервисы и конфигурацию инфраструктуры.

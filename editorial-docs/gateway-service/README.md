@@ -40,4 +40,4 @@ User-service и article-service получают публичные ключи �
 
 Разрешены методы `GET`, `POST`, `PUT`, `DELETE`, `PATCH`, `OPTIONS`, `HEAD`; заголовки `Authorization`, `Content-Type`, `Accept`, `X-Requested-With`, `Origin`. Включён `allowCredentials`, preflight кешируется до 3600 секунд. В ответах доступны клиенту заголовки `Authorization`, `Link`, `X-Total-Count`.
 
-Gateway запускается на 8080; TLS и внешний reverse proxy в текущем Compose не настроены. [Порты и развёртывание](../operations.md).
+Gateway запускается на порту 8080. [Порты и развёртывание](../operations.md).
