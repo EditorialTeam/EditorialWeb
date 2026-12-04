@@ -1,6 +1,7 @@
 package com.editorial.auth.repository;
 
 import com.editorial.auth.model.entity.Account;
+import com.editorial.auth.model.entity.EmailVerification;
 import com.editorial.auth.model.entity.RefreshToken;
 import com.editorial.auth.model.enums.AccountRole;
 import com.editorial.auth.model.enums.AccountStatus;
@@ -8,6 +9,7 @@ import com.editorial.auth.service.AccountService;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
@@ -38,6 +40,9 @@ public class AccountRepositoryTest {
 
     @Autowired
     private RefreshTokenRepository tokenRepository;
+
+    @Autowired
+    private EmailVerificationRepository emailVerificationRepository;
 
     @Autowired
     private AccountService accountService;
@@ -103,5 +108,33 @@ public class AccountRepositoryTest {
         assertFalse(repository.existsByUsername("nonexistent"));
         assertFalse(repository.existsByEmail("nonexistent@example.com"));
         assertTrue(repository.findByEmail("nonexistent@example.com").isEmpty());
+    }
+
+    @ParameterizedTest
+    @EnumSource(AccountStatus.class)
+    void shouldCleanUpOnlyExpiredUnverifiedAccounts(AccountStatus status) {
+        Instant now = Instant.now();
+        Account old = repository.save(new Account("old", "old@example.com", "hash", AccountRole.USER, status));
+        Account recent = repository.save(new Account("recent", "recent@example.com", "hash",
+                AccountRole.USER, AccountStatus.AWAIT_VERIFICATION));
+        EmailVerification oldVerification = emailVerificationRepository.save(new EmailVerification(
+                old, "Old", "hash", now.minusSeconds(6300), now.minusSeconds(7200), 0));
+        EmailVerification recentVerification = emailVerificationRepository.save(new EmailVerification(
+                recent, "Recent", "hash", now.plusSeconds(600), now.minusSeconds(300), 0));
+        RefreshToken token = tokenRepository.save(new RefreshToken(old, "old-token", now,
+                now.plusSeconds(3600), null));
+        entityManager.flush();
+        entityManager.clear();
+
+        accountService.cleanUpExpiredAccounts();
+        entityManager.flush();
+        entityManager.clear();
+
+        boolean shouldRemain = status != AccountStatus.AWAIT_VERIFICATION;
+        assertEquals(shouldRemain, repository.existsById(old.getId()));
+        assertEquals(shouldRemain, emailVerificationRepository.existsById(oldVerification.getId()));
+        assertEquals(shouldRemain, tokenRepository.existsById(token.getId()));
+        assertTrue(repository.existsById(recent.getId()));
+        assertTrue(emailVerificationRepository.existsById(recentVerification.getId()));
     }
 }

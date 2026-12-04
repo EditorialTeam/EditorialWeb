@@ -6,6 +6,7 @@ import com.editorial.auth.model.entity.Account;
 import com.editorial.auth.model.enums.AccountRole;
 import com.editorial.auth.model.enums.AccountStatus;
 import com.editorial.auth.repository.AccountRepository;
+import com.editorial.auth.repository.EmailVerificationRepository;
 import com.editorial.auth.repository.RefreshTokenRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -29,6 +30,7 @@ import static org.mockito.Mockito.*;
 class AccountServiceTest {
     @Mock AccountRepository repository;
     @Mock RefreshTokenRepository tokenRepository;
+    @Mock EmailVerificationRepository emailVerificationRepository;
     @InjectMocks AccountService service;
 
     @Test

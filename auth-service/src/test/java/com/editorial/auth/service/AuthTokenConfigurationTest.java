@@ -44,6 +44,7 @@ class AuthTokenConfigurationTest {
     @MockitoBean PasswordEncoder passwordEncoder;
     @MockitoBean AccountRepository repository;
     @MockitoBean EmailVerificationRepository emailVerificationRepository;
+    @MockitoBean EmailVerificationService emailVerificationService;
     @MockitoBean RefreshTokenService tokenService;
     @MockitoBean OutboxRepository outboxRepository;
     @MockitoBean ObjectMapper objectMapper;
