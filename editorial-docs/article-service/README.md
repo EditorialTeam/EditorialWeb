@@ -4,14 +4,14 @@
 
 | Метод | Путь | Доступ по текущему коду | Успешный ответ |
 | --- | --- | --- | --- |
-| GET | `/api/articles` | Любая роль с токеном. Фильтры действуют независимо от роли | `200`, страница статей |
+| GET | `/api/articles` | `USER` и `AUTHOR` видят только `PUBLISHED`. `EDITOR` и `ADMIN` могут выбирать статус | `200`, страница статей |
 | GET | `/api/articles/my` | Любая роль с токеном. Только статьи своего аккаунта | `200`, страница статей |
 | GET | `/api/articles/{id}` | `PUBLISHED` доступен всем с токеном. `ADMIN` видит любую статью, `AUTHOR` — свою в любом статусе, `EDITOR` — также `PENDING_REVIEW` | `200`, статья |
 | POST | `/api/articles` | `AUTHOR`, `EDITOR`, `ADMIN`. Создаёт статью со своим ID аккаунта | `201`, статья в `DRAFT` |
 | PUT, PATCH | `/api/articles/{id}` | `AUTHOR` для своих `DRAFT` и `REJECTED`. `EDITOR` и `ADMIN` для любых `DRAFT`, `REJECTED` и `PENDING_REVIEW` | `200`, обновлённая статья |
 | DELETE | `/api/articles/{id}` | `AUTHOR` для своих статей вне `PENDING_REVIEW`. `EDITOR` и `ADMIN` для любых статей | `204` |
 | POST | `/api/articles/{id}/submit` | `AUTHOR`, `EDITOR` или `ADMIN`. Аккаунт должен владеть статьёй | `204` |
-| POST | `/api/articles/{id}/withdraw-from-review` | `AUTHOR`, `EDITOR` или `ADMIN`. Проверка в сервисе отклоняет `AUTHOR` для собственной статьи в `PENDING_REVIEW` | `204` |
+| POST | `/api/articles/{id}/withdraw-from-review` | `AUTHOR`, `EDITOR` или `ADMIN`. Владелец — для своей статьи, `EDITOR` и `ADMIN` — для любой; требуется `PENDING_REVIEW` | `204` |
 | POST | `/api/articles/{id}/archive` | `AUTHOR` для своей статьи, `EDITOR` и `ADMIN` для любой | `204` |
 | GET | `/api/editor/articles` | `EDITOR` и `ADMIN` | `200`, страница статей в `PENDING_REVIEW` |
 | POST | `/api/editor/articles/{id}/moderate` | `EDITOR` и `ADMIN` | `204` |
@@ -24,12 +24,12 @@
 | --- | --- | --- |
 | `page` | `0` | Номер страницы от 0 |
 | `size` | `20` | Размер страницы от 1 до 100 |
-| `status` | Любой статус | Точное значение `DRAFT`, `PENDING_REVIEW`, `PUBLISHED`, `REJECTED` или `ARCHIVED` |
+| `status` | `PUBLISHED` для `USER`/`AUTHOR`; любой для `EDITOR`/`ADMIN` | Точное значение `DRAFT`, `PENDING_REVIEW`, `PUBLISHED`, `REJECTED` или `ARCHIVED`; выбор статуса учитывается только для `EDITOR`/`ADMIN` |
 | `authorAccountId` | Любой автор | Числовой ID аккаунта автора |
 
-Для ленты опубликованных статей передавайте `status=PUBLISHED`. Если оба фильтра заданы, сервис применяет их одновременно. Общий список использует фильтры запроса, а чтение по ID применяет отдельные правила видимости из таблицы доступа.
+Для `USER` и `AUTHOR` сервис принудительно использует `PUBLISHED`, даже если передан другой статус. `EDITOR` и `ADMIN` могут передать `status=PUBLISHED` для опубликованной ленты, другой статус для фильтрации или не задавать его для всех статусов. Фильтр `authorAccountId` применяется вместе с итоговым статусом. Собственные черновики автор получает через `/api/articles/my` или чтение по ID.
 
-`GET /api/articles/my` фильтрует по `sub` и сортирует по времени создания от старых статей к новым. `GET /api/editor/articles` выбирает только `PENDING_REVIEW` и сортирует по времени создания, затем по `id`. Для обоих списков `page` и `size` по умолчанию равны `0` и `20`. Ограничение `size` до 100 задано на общем и персональном списках.
+`GET /api/articles/my` фильтрует по `sub` и сортирует по времени создания от старых статей к новым. `GET /api/editor/articles` выбирает только `PENDING_REVIEW` и сортирует по времени создания, затем по `id`. Для обоих списков `page` и `size` по умолчанию равны `0` и `20`. Во всех трёх списках требуется `page >= 0` и `size` от 1 до 100.
 
 Списки возвращают Spring Data `Page`. Массив `content` содержит статьи, а поля `number`, `size`, `totalElements` и `totalPages` описывают пагинацию.
 
@@ -57,7 +57,7 @@
 | `moderate?decision=APPROVED` | `PENDING_REVIEW` | `PUBLISHED`. Сервис записывает время публикации и сбрасывает причину отклонения |
 | `moderate?decision=REJECTED` | `PENDING_REVIEW` | `REJECTED`. Сервис сохраняет переданную причину |
 | `archive` | `PUBLISHED` | `ARCHIVED` |
-| `withdraw-from-review` | В текущем коде исходный статус отдельно не проверяется | `DRAFT`, если проверка доступа из таблицы пройдена |
+| `withdraw-from-review` | `PENDING_REVIEW` | `DRAFT`, если проверка доступа из таблицы пройдена |
 
 `submit`, `archive` и `withdraw-from-review` не требуют тела запроса. Для модерации передайте `decision` в строке запроса. При отклонении можно передать тело с причиной, например `{"rejectionReason":"Добавьте ссылки на источники"}`. Тело и причина необязательны.
 
@@ -70,6 +70,7 @@
   "articleId": 1,
   "title": "Заголовок",
   "content": "Текст статьи",
+  "coverObjectKey": "covers/1/example.png",
   "authorInfo": {
     "7": {
       "displayName": "Иван Иванов",
@@ -78,11 +79,12 @@
   },
   "status": "PUBLISHED",
   "createdAt": "2026-11-12T10:00:00Z",
-  "publishedAt": "2026-11-12T11:00:00Z"
+  "publishedAt": "2026-11-12T11:00:00Z",
+  "rejectionReason": ""
 }
 ```
 
-`authorInfo` — объект, ключом которого является строковый ID аккаунта автора. Значение содержит `displayName` и `avatarObjectKey`. Фильтр общего списка называется `authorAccountId`. Поле `publishedAt` может содержать `null`. Поля `authorId` и `authorDisplayName` в этом DTO отсутствуют.
+`authorInfo` — объект, ключом которого является строковый ID аккаунта автора. Значение содержит `displayName` и `avatarObjectKey`. Фильтр общего списка называется `authorAccountId`. Поля `publishedAt` и `coverObjectKey` могут содержать `null`. `rejectionReason` содержит причину отклонения, пустую строку после сброса или `null`. Поля `authorId` и `authorDisplayName` в этом DTO отсутствуют.
 
 Имена авторов article-service получает у user-service через `POST /api/internal/users/batch`. Для страницы списка собирается набор уникальных ID авторов и выполняется один пакетный запрос. При получении статьи по ID передаётся ID аккаунта её автора. Запрос идёт напрямую на `http://user-service:8080`.
 
@@ -100,11 +102,12 @@
   "createdAt": "2026-11-12T10:00:00Z",
   "updatedAt": null,
   "publishedAt": null,
-  "coverObjectKey": null
+  "coverObjectKey": null,
+  "rejectionReason": null
 }
 ```
 
-При создании сервис записывает `createdAt`, при `PUT` и `PATCH` — `updatedAt`, при одобрении — `publishedAt`. Причина отклонения хранится в базе, текущие ответы со статьёй её не содержат.
+При создании сервис записывает `createdAt`, при `PUT` и `PATCH` — `updatedAt`, при одобрении — `publishedAt`. Причина отклонения доступна в `rejectionReason` как у сущности `Article`, так и у `GetArticlesResponse`.
 
 ## Обложка и изображения статьи
 
@@ -119,7 +122,7 @@
 
 GET использует те же правила видимости, что чтение статьи по ID: опубликованная статья доступна всем с JWT; `ADMIN` видит любую, `AUTHOR` — свою, `EDITOR` — также `PENDING_REVIEW`. Для существующей доступной статьи без изображений ответ — `[]`. Пагинация и сортировка списка не заданы.
 
-POST с `COVER` заменяет `coverObjectKey` статьи. POST с `ARTICLE_IMAGE` создаёт отдельную запись в `article_images`. Обложка не входит в список изображений. Её ключ есть в ответах с сущностью `Article`, но отсутствует в `GetArticlesResponse` общего списка и чтения по ID.
+POST с `COVER` заменяет `coverObjectKey` статьи. POST с `ARTICLE_IMAGE` создаёт отдельную запись в `article_images`. Обложка не входит в список изображений. Её ключ есть и в ответах с сущностью `Article`, и в `GetArticlesResponse` общего списка и чтения по ID.
 
 Пример загрузки изображения (в PowerShell используйте `curl.exe`):
 
@@ -190,7 +193,7 @@ curl -X DELETE "http://localhost:8080/api/articles/file/1/10" -H "Authorization:
 
 `GET /api/articles/{articleId}/comments` выбирает комментарии с `parentId: null`. Маршрут `replies` выбирает непосредственных потомков указанного комментария. Параметр пути называется `rootCommentId`, но запрос может использовать ID любого родителя.
 
-Оба списка принимают `page` от 0 и положительный `size`, по умолчанию `0` и `20`. Верхняя граница размера страницы в контроллере не задана. Сортировка идёт по `createdAt` от новых к старым, затем по `id` по возрастанию.
+Оба списка принимают `page` от 0 и `size` от 1 до 100, по умолчанию `0` и `20`. Сортировка идёт по `createdAt` от новых к старым, затем по `id` по возрастанию.
 
 Ответ представляет собой Spring Data `Page` с элементами `GetCommentsResponse` в `content`.
 
@@ -249,7 +252,7 @@ curl -X DELETE "http://localhost:8080/api/articles/file/1/10" -H "Authorization:
 | DELETE | `/api/articles/{articleId}/reactions` | Любая роль с действительным JWT | `204` |
 | GET | `/api/articles/{articleId}/reactions` | Любая роль с действительным JWT | `200`, счётчики реакций |
 
-Статья должна существовать. Статус публикации и правила видимости статьи по ID в этих операциях отдельно не проверяются. Для `PUT` и `DELETE` аккаунт определяется по `sub` токена.
+Статья должна существовать. Для `PUT` требуется `PUBLISHED`, иначе возвращается `409 INCORRECT_ARTICLE_STATUS`. Для `GET` и `DELETE` статус публикации и правила видимости статьи по ID отдельно не проверяются. Для `PUT` и `DELETE` аккаунт определяется по `sub` токена.
 
 ### Установка и замена реакции
 
@@ -290,13 +293,20 @@ curl -X DELETE "http://localhost:8080/api/articles/file/1/10" -H "Authorization:
 
 `DELETE` удаляет реакцию текущего аккаунта на указанную статью. Если такой реакции нет, возвращается `404 NOT_FOUND`. Тело запроса не требуется.
 
-[Миграция V5](../../article-service/src/main/resources/db/migration/V5__create_reactions.sql) создаёт таблицу `reactions` с уникальной парой `(article_id, author_account_id)`, внешним ключом на статью и индексом по `article_id`. У аккаунта может быть одна реакция на статью. В текущей [V7](../../article-service/src/main/resources/db/migration/V7__reactions_on_delete.sql) внешний ключ удаляется с `reactions`, а новый по ошибке добавляется к `comments`. Поэтому после применения текущей V7 реакции не получают ожидаемое каскадное удаление и могут остаться без статьи.
+[Миграция V5](../../article-service/src/main/resources/db/migration/V5__create_reactions.sql) создаёт таблицу `reactions` с уникальной парой `(article_id, author_account_id)`, внешним ключом на статью и индексом по `article_id`. У аккаунта может быть одна реакция на статью. [V10](../../article-service/src/main/resources/db/migration/V10__reactions_fk_fix.sql) исправляет ошибочно добавленную в V7 связь: убирает её с `comments` и возвращает внешний ключ `reactions.article_id` с `ON DELETE CASCADE`. После применения V10 реакции удаляются вместе со статьёй.
+
+## Кеширование
+
+Общая опубликованная лента для ролей, кроме `EDITOR`/`ADMIN`, кешируется на 2 минуты, опубликованная статья по ID — на 5 минут. Списки комментариев, ответы и счётчики реакций кешируются на 2 минуты. Результат batch-запроса профилей хранится на 5 минут. Изменения статей, комментариев и реакций сбрасывают соответствующие кеши; загрузка обложки сбрасывает кеш статьи и ленты.
+
+Кеши локальны для процесса. Изменение имени или аватара в user-service не сбрасывает кеш данных автора в article-service. Для маршрутов `/api/articles` и `/api/articles/*` также настроен ETag-фильтр. [Параметры и ограничения кеширования](../operations.md#кеширование).
 
 ## Ошибки
 
 | HTTP | `code` | Причина |
 | --- | --- | --- |
 | 400 | `Validation error` | Тело запроса не прошло проверку полей |
+| 400 | `VALIDATION_ERROR` | Параметры метода не прошли проверку, например `page < 0` или `size > 100` |
 | 400 | `INVALID_JSON` | Некорректное тело JSON |
 | 400 | `UNKNOWN_REACTION` | Передана строка с неизвестным типом реакции |
 | 400 | `INVALID_FILE_REQUEST` | Неизвестная категория либо file-service отклонил файл |
@@ -304,7 +314,7 @@ curl -X DELETE "http://localhost:8080/api/articles/file/1/10" -H "Authorization:
 | 403 | — | Роль отклонена на уровне Spring Security |
 | 403 | `NOT_ENOUGH_RIGHTS` | Операция отклонена проверкой в article-service |
 | 404 | `NOT_FOUND` | Статья, изображение, комментарий или удаляемая реакция текущего аккаунта не найдены |
-| 409 | `INCORRECT_ARTICLE_STATUS` | Операция недоступна для текущего статуса статьи, в том числе создание комментария |
+| 409 | `INCORRECT_ARTICLE_STATUS` | Операция недоступна для текущего статуса статьи, в том числе создание комментария, установка реакции или отзыв вне `PENDING_REVIEW` |
 | 409 | `ILLEGAL_COMMENT_STATE` | Редактируемый или удаляемый комментарий уже удалён либо относится к другой статье |
 | 502 | `FILE_UPLOAD_FAILED` | File-service недоступен, вернул серверную ошибку или пустой ключ |
 
