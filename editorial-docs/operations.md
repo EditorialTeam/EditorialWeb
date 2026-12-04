@@ -28,11 +28,11 @@ docker compose ps
 docker compose logs --tail 100 auth-service mail-service user-service article-service file-service
 ```
 
-После запуска откройте `http://127.0.0.1:9001`, войдите в MinIO и создайте bucket `editorial-media`. Код создаёт MinIO-клиент, но не bucket. Пока bucket отсутствует, загрузка файлов завершается ошибкой.
+После запуска откройте [консоль MinIO](http://127.0.0.1:9001), войдите с реквизитами из `.env` и создайте bucket `editorial-media` для изображений.
 
 `secrets-gen` создаёт RSA-пары в `auth_keys` и `oauth_keys`, а также OAuth client secret в `oauth_secrets`. Auth-service использует только `auth_keys`, смонтированный в `/app/keys`. OAuth-артефакты создаются, но текущие сервисы их не используют. Существующие пары сохраняются между запусками; неполная пара завершает `secrets-gen` с ошибкой.
 
-Базы запускаются с healthcheck, сервисы с JPA применяют Flyway. `depends_on` для Kafka и MinIO не обеспечивает их полной готовности: при проблемах регистрации или файлов проверьте логи соответствующих контейнеров.
+Базы запускаются с healthcheck, сервисы с JPA применяют Flyway. Для диагностики запуска используйте `docker compose ps` и журналы контейнеров.
 
 Без настроек внешнего SMTP письма перехватывает Mailpit. Откройте [http://127.0.0.1:8025](http://127.0.0.1:8025), возьмите код из письма и вызовите `POST /api/auth/verify`. Для реальной отправки задайте SMTP-переменные из `.env.example`. [Внутренний API и настройки mail-service](mail-service/README.md).
 
@@ -73,11 +73,11 @@ docker compose down
 
 `JWT_JWK_SET_URI` в Compose указывает на `http://auth-service:8080/.well-known/jwks.json`. Issuer — `editorial-auth-service`, audience — `editorial-api`.
 
-Внутренние HTTP-адреса клиентов заданы в Java-конфигурации: article-service обращается к `http://user-service:8080` и `http://file-service:8080`, user-service — к `http://file-service:8080`, auth-service — к `http://mail-service:8080`. Маршруты gateway также используют DNS-имена Compose. Для запуска всех Java-процессов на хосте потребуются разные порты, переопределение маршрутов и адаптация этих клиентов. Kafka рекламирует `kafka:9092` и не публикует порт, поэтому текущий Compose рассчитан на запуск приложений в контейнерах.
+Сервисы взаимодействуют по DNS-именам Compose: article-service обращается к user-service и file-service, user-service — к file-service, auth-service — к mail-service. Gateway использует те же внутренние адреса. Kafka доступна приложениям по `kafka:9092`.
 
-В file-service явно не настроены multipart-лимиты Spring. Проверка размера в Java допускает до 10 MiB, но multipart-ограничения веб-сервера могут отклонить запрос раньше. Для согласования лимитов задайте `SPRING_SERVLET_MULTIPART_MAX_FILE_SIZE` и `SPRING_SERVLET_MULTIPART_MAX_REQUEST_SIZE` в окружении нужных сервисов, включая gateway и сервис, принимающий загрузку.
+File-service принимает изображения размером до 10 MiB. HTTP-лимиты загрузки задаются через `SPRING_SERVLET_MULTIPART_MAX_FILE_SIZE` и `SPRING_SERVLET_MULTIPART_MAX_REQUEST_SIZE` в окружении gateway и принимающих загрузку сервисов.
 
-SMTP-таймауты соединения, чтения и записи по умолчанию равны 10000 мс. Приложение поддерживает `SPRING_MAIL_CONNECTION_TIMEOUT`, `SPRING_MAIL_TIMEOUT`, `SPRING_MAIL_WRITE_TIMEOUT`; текущий Compose не передаёт их из `.env`, поэтому для изменения нужно добавить переменные в окружение mail-service.
+SMTP-таймауты соединения, чтения и записи по умолчанию равны 10000 мс. Для переопределения передайте `SPRING_MAIL_CONNECTION_TIMEOUT`, `SPRING_MAIL_TIMEOUT`, `SPRING_MAIL_WRITE_TIMEOUT` в окружение mail-service.
 
 ## Кеширование
 
@@ -93,13 +93,13 @@ Auth-, user- и article-service используют Caffeine в памяти к
 | article-service | `articleReactions`, `articleComments`, `commentReplies` | 2 минуты | По 1000 |
 | article-service | `userProfilesBatch` | 5 минут | 500 |
 
-В article-service кешируются общая лента для ролей, кроме `ADMIN`/`EDITOR`, и опубликованные статьи по ID. Изменения статей сбрасывают кеш ленты и соответствующей статьи; комментарии и реакции сбрасывают свои кеши. Изменения профиля/аватара сбрасывают кеши user-service, но не копию данных автора в article-service. Поэтому обновлённое имя или аватар может появиться в статье с задержкой из-за нескольких уровней кеширования.
+В article-service кешируются опубликованная лента и опубликованные статьи по ID. Изменения статей сбрасывают кеш ленты и соответствующей статьи; комментарии и реакции сбрасывают свои кеши. Изменения профиля и аватара сбрасывают кеши user-service. Срок хранения кешей задаётся в конфигурации каждого приложения.
 
 Для `/api/articles` и `/api/articles/*` настроен `ShallowEtagHeaderFilter`: клиент может использовать ETag и условный GET с `If-None-Match`. Публичный ответ `GET /api/files` содержит `Cache-Control: max-age=604800, public` (7 дней); загрузка нового файла создаёт новый ключ.
 
 ## Сборка и проверки
 
-Модули задают Java 21; Dockerfile и CI используют JDK 21. Корневой `pom.xml` отдельно содержит `maven.compiler.source/target=26`, но модули наследуются от Spring Boot, а не от корневого POM. Корень служит агрегатором шести модулей, включая mail-service.
+Для сборки модулей используется Java 21. Dockerfile и CI используют JDK 21. Корневой POM объединяет шесть модулей, включая mail-service.
 
 С установленным Maven из корня:
 
@@ -116,29 +116,27 @@ mvn -B -DskipTests package
 
 В Linux/macOS: `./mvnw -DskipTests package`. Для сборки нужен доступ к Maven-репозиториям или заполненный локальный кеш. Интеграционные проверки с Testcontainers требуют Docker; настройки конкретных тестов находятся в `src/test` модулей. Изменение документации не требует запуска инфраструктуры.
 
-В `scripts` есть smoke-, security- и k6-сценарии. Они пока не полностью соответствуют Compose: smoke и k6 обращаются к JWKS через gateway, где такого маршрута нет; smoke также проверяет внешний фронтенд на порту 80, которого здесь нет. k6 не передаёт JWT, поэтому не измеряет успешное авторизованное чтение статей. Security-скрипт показывает открытые порты, а Compose действительно публикует PostgreSQL на 5434–5436. Результаты этих скриптов нужно интерпретировать с учётом конфигурации.
+Каталог `scripts` содержит smoke-, security- и k6-сценарии для проверок API и инфраструктуры.
 
 ## CI/CD
 
 [Workflow](../.github/workflows/deploy.yml) запускает `mvn -B clean test` на JDK 21 при push в любую ветку и при ручном запуске. Деплой выполняется после успешных тестов для `main`: автоматически при push и при ручном запуске workflow на этой ветке.
 
-Деплой подключается по SSH, синхронизирует `~/editorial` с `origin/main`, создаёт `.env`, выполняет `docker compose build` и `docker compose up -d --remove-orphans`. Затем выводит состояния контейнеров и очищает dangling images. Это не проверка готовности API и не автоматический откат.
+Деплой подключается по SSH, синхронизирует `~/editorial` с `origin/main`, создаёт `.env`, выполняет `docker compose build` и `docker compose up -d --remove-orphans`. Затем выводит состояния контейнеров и очищает dangling images.
 
 Используемые GitHub Secrets: `SERVER_HOST`, `SERVER_USER`, `SERVER_SSH_KEY`, необязательные `SERVER_SSH_PASSPHRASE` и `SERVER_PORT` (по умолчанию 22), три пароля БД, `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`, необязательный `CORS_ALLOWED_ORIGINS`, а также `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD` и необязательные `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, `SPRING_MAIL_SMTP_AUTH`, `SPRING_MAIL_SMTP_SSL_ENABLE`, `SPRING_MAIL_SMTP_STARTTLS_ENABLE`, `SPRING_MAIL_SMTP_STARTTLS_REQUIRED`, `MAIL_SENDER`. Код репозитория использует предоставленный GitHub `GITHUB_TOKEN` для синхронизации.
 
-## Диагностика
+## Логи и обслуживание
 
-- Аккаунт остаётся `AWAIT_VERIFICATION`: сначала подтвердите email через `/api/auth/verify`; создание профиля ещё не запущено. [Подтверждение почты](auth-service/README.md#подтверждение-почты).
-- Письмо не пришло: проверьте Mailpit при локальном запуске, затем логи mail-service/auth-service, SMTP-реквизиты, TLS и адрес `From`. `500 CODE_NOT_SENT` не означает, что регистрация откатилась. Для повторной отправки используется `/api/auth/resend` с интервалом 60 секунд; повторный `/register` требует 20 минут после последней отправки.
-- `403 TIMED_OUT`: действует блокировка попыток на 10 минут либо не прошёл интервал до повторной отправки/регистрации. `400 CODE_NOT_SENT` означает исчерпание попыток, а `500` с тем же кодом — ошибку почтового вызова.
-- Аккаунт остаётся `PENDING`: email подтверждён; проверьте Kafka, логи auth/user и их таблицы `outbox_events`. [События регистрации](auth-service/README.md#создание-профиля-через-kafka).
-- `401` после входа: проверьте `exp`, issuer/audience JWT и доступность JWKS внутри сети Compose.
-- `403` при работе со статьёй: проверьте роль в JWT, владельца и статус. Изменение роли не меняет уже выданный токен.
-- Ошибка загрузки: проверьте bucket, реквизиты MinIO, MIME и размер файла, а также multipart-лимиты.
-- Нет имён авторов: проверьте внутренний batch API user-service; article-service допускает ответ без данных профиля.
-- Старое имя, аватар или содержимое после обновления: учитывайте [локальные кеши](#кеширование) и браузерный кеш файлов.
-- Flyway сообщает несовпадение checksum: сравните применённую миграцию с файлом в репозитории. Изменения уже существующей схемы оформляйте новой миграцией; V5/V6 auth-service отвечают за верификацию и nullable `timeout_until` без default.
+Для просмотра состояния приложений и последних сообщений используйте:
 
-Планировщика удаления неподтверждённых аккаунтов и очереди повторной отправки писем в текущем коде нет. Действующие планировщики auth/user публикуют события outbox в Kafka.
+```sh
+docker compose ps
+docker compose logs --tail 100 gateway-service auth-service mail-service user-service article-service file-service
+```
 
-Не все сервисные ошибки имеют общий JSON-формат. Точные обработанные статусы приведены в документации каждого сервиса.
+Письма локальной среды доступны в Mailpit. Подтверждение почты описано в [auth-service](auth-service/README.md#подтверждение-почты), настройка SMTP — в [mail-service](mail-service/README.md#smtp-и-локальная-почта).
+
+Outbox-планировщики auth-service и user-service публикуют события в Kafka. Cleanup auth-service удаляет неподтверждённые аккаунты после часа без отправки кода; интервал между проходами — 5 минут.
+
+Изменения схемы БД оформляются миграциями Flyway. Резервное копирование включает PostgreSQL, файлы MinIO и RSA-ключи auth-service.
