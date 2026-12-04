@@ -109,6 +109,8 @@ public class EmailVerificationService {
                     "PROFILE_CREATION_REQUESTED",
                     objectMapper.valueToTree(registrationRequest)
             ));
+
+            repository.delete(verification);
             return VerificationStatus.SUCCESS;
         } else if (!passwordEncoder.matches(emailCode, verification.getCodeHash())
                 && verification.getAttempts() < 2) {

@@ -12,6 +12,7 @@ import com.editorial.auth.model.entity.RefreshToken;
 import com.editorial.auth.model.enums.AccountRole;
 import com.editorial.auth.model.enums.AccountStatus;
 import com.editorial.auth.repository.AccountRepository;
+import com.editorial.auth.repository.EmailVerificationRepository;
 import com.editorial.auth.repository.RefreshTokenRepository;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
@@ -20,18 +21,20 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Locale;
-import java.util.Optional;
+import java.time.Instant;
+import java.util.*;
 
 @Service
 public class AccountService {
     private final AccountRepository repository;
     private final RefreshTokenRepository tokenRepository;
-
+    private final EmailVerificationRepository emailVerificationRepository;
     public AccountService(AccountRepository repository,
-                          RefreshTokenRepository tokenRepository) {
+                          RefreshTokenRepository tokenRepository,
+                          EmailVerificationRepository emailVerificationRepository) {
         this.repository = repository;
         this.tokenRepository = tokenRepository;
+        this.emailVerificationRepository = emailVerificationRepository;
     }
 
     @Transactional(readOnly = true)
@@ -110,5 +113,16 @@ public class AccountService {
         } else {
             throw new IllegalStateException();
         }
+    }
+
+    @Transactional
+    public void cleanUpExpiredAccounts() {
+        List<Account> expiredAccounts = emailVerificationRepository.findExpiredAccountsForUpdate(Instant.now().minusSeconds(3600));
+        Set<Long> accountIds = new HashSet<>();
+        for (Account account : expiredAccounts) {
+            accountIds.add(account.getId());
+        }
+
+        repository.deleteAllByIdInBatch(accountIds);
     }
 }
