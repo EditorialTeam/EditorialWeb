@@ -85,4 +85,15 @@ public class GlobalExceptionHandler {
         return new ApiError("CODE_NOT_SENT", "Please try again", null);
     }
 
+    @ExceptionHandler(VerificationCodeExpiredException.class)
+    @ResponseStatus(HttpStatus.FORBIDDEN)
+    public ApiError handleVerificationCodeExpired() {
+        return new ApiError("CODE_EXPIRED", "This code has expired, please resend",  null);
+    }
+
+    @ExceptionHandler(AccountTimedOutException.class)
+    @ResponseStatus(HttpStatus.FORBIDDEN)
+    public ApiError handleTimeOut() {
+        return new ApiError("TIMED_OUT", "Please try again later", null);
+    }
 }

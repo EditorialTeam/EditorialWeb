@@ -14,6 +14,7 @@ import com.editorial.auth.producer.event.ProfileCreationRequested;
 import com.editorial.auth.repository.AccountRepository;
 import com.editorial.auth.repository.EmailVerificationRepository;
 import com.editorial.auth.repository.OutboxRepository;
+import jakarta.persistence.EntityManager;
 import jakarta.validation.constraints.Email;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -23,8 +24,10 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 @Slf4j
 @Service
@@ -34,8 +37,7 @@ public class AuthService {
     private final EmailVerificationRepository emailVerificationRepository;
     private final JwtService jwtService;
     private final RefreshTokenService tokenService;
-    private final OutboxRepository outboxRepository;
-    private final ObjectMapper objectMapper;
+    private final EmailVerificationService emailVerificationService;
 
     @Value("${app.jwt.access-token-expiration-seconds}")
     private String accessTokenTtl;
@@ -45,52 +47,70 @@ public class AuthService {
             AccountRepository repository,
             JwtService jwtService,
             RefreshTokenService tokenService,
-            OutboxRepository outboxRepository,
-            ObjectMapper objectMapper,
-            EmailVerificationRepository emailVerificationRepository
+            EmailVerificationRepository emailVerificationRepository,
+            EmailVerificationService emailVerificationService
     ) {
         this.passwordEncoder = passwordEncoder;
         this.repository = repository;
         this.jwtService = jwtService;
         this.tokenService = tokenService;
-        this.outboxRepository = outboxRepository;
-        this.objectMapper = objectMapper;
         this.emailVerificationRepository = emailVerificationRepository;
+        this.emailVerificationService = emailVerificationService;
     }
 
     @Transactional
     public AccountRegisterResponse register(RegisterAccountRequest request) {
         String email = request.email().strip().toLowerCase(Locale.ROOT);
         String username = request.username();
-        String password = request.password();
-        String displayName = request.displayName();
 
+        Account saved = repository.findByEmailForUpdate(email).orElse(null);
 
-        if (repository.existsByEmail(email) || repository.existsByUsername(username)) {
-            throw new AccountAlreadyExistsException("User already exists");
+        if (saved == null) {
+            if (repository.existsByUsername(username)) {
+                throw new AccountAlreadyExistsException("Username already exists");
+            }
+
+            saved = repository.save(new Account(
+                    username,
+                    email,
+                    passwordEncoder.encode(request.password()),
+                    AccountRole.USER,
+                    AccountStatus.AWAIT_VERIFICATION));
+        } else {
+            if (saved.getStatus() != AccountStatus.AWAIT_VERIFICATION) {
+                throw new AccountAlreadyExistsException("User already exists");
+            }
+
+            EmailVerification linkedEmailVerification = emailVerificationRepository.findByAccountEmail(email).get();
+
+            if ((linkedEmailVerification.getTimeoutUntil() != null && Instant.now().isBefore(linkedEmailVerification.getTimeoutUntil())) || Duration.between(linkedEmailVerification.getLastSentAt(), Instant.now())
+                    .compareTo(Duration.ofSeconds(1200)) < 0) throw new AccountTimedOutException();
+
+            saved.setEmail(email);
+            saved.setPasswordHash(passwordEncoder.encode(request.password()));
+            saved.setUsername(username);
+
+            emailVerificationRepository.delete(linkedEmailVerification);
+            emailVerificationRepository.flush();
         }
 
-        String hash = passwordEncoder.encode(password);
+        String emailCode = emailVerificationService.generateEmailCode();
 
-        Account saved = repository.save(new Account(username, email, hash, AccountRole.USER, AccountStatus.PENDING));
+        Instant now = Instant.now();
 
-        SecureRandom random = new SecureRandom();
-        String emailCode = String.format(
-                Locale.ROOT, "%06d", random.nextInt(1_000_000)
-        );
-
-        //log.info(request.displayName());
-
-        EmailVerification emailVerificationRequestBody = emailVerificationRepository.save(new EmailVerification(
+        emailVerificationRepository.save(new EmailVerification(
                 saved,
-                displayName,
+                request.displayName(),
                 passwordEncoder.encode(emailCode),
-                Instant.now().plusSeconds(900),
-                Instant.now(),
-                3));
+                now.plusSeconds(900),
+                now,
+                0));
 
-
-        return new AccountRegisterResponse(username, email, emailCode, saved.getCreatedAt());
+        return new AccountRegisterResponse(
+                saved.getUsername(),
+                saved.getEmail(),
+                emailCode,
+                saved.getCreatedAt());
     }
 
     @Transactional
@@ -100,7 +120,7 @@ public class AuthService {
 
         Account foundAccount = repository.findByEmail(email).orElseThrow(InvalidCredentialsException::new);
 
-        if (foundAccount.getStatus() == AccountStatus.PENDING) {
+        if (foundAccount.getStatus() == AccountStatus.PENDING || foundAccount.getStatus() == AccountStatus.AWAIT_VERIFICATION) {
             throw new AccountStillPendingException();
         } else if (foundAccount.getStatus() == AccountStatus.BANNED) throw new AccountBannedException();
 

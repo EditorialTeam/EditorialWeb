@@ -25,7 +25,8 @@ public class SecurityConfig {
                                 "/api/auth/login",
                                 "/api/auth/refresh",
                                 "/api/auth/logout",
-                                "/api/auth/verify").permitAll()
+                                "/api/auth/verify",
+                                "/api/auth/resend").permitAll()
                         .requestMatchers(HttpMethod.GET,"/.well-known/jwks.json").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/me").authenticated()
                         .requestMatchers("/api/admin/accounts", "/api/admin/accounts/**").hasRole("ADMIN")
