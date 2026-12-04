@@ -2,10 +2,13 @@
 
 Профиль текущего пользователя доступен через gateway по адресу `http://localhost:8080/api/users/me`. В сети Compose сервис доступен по адресу `http://user-service:8080`.
 
+Публичный профиль доступен без JWT по `GET /api/users/{accountId}`, где `accountId` — числовой ID аккаунта. Возвращаются `username`, `displayName`, `createdAt`, `accountId`, `profileDescription` и `avatarObjectKey`; email, пароль и токены в ответ не входят. Для отсутствующего профиля возвращается `404 USER_NOT_FOUND`.
+
 Методы `/api/users/me` требуют `Authorization: Bearer <accessToken>` от auth-service. User-service определяет аккаунт по `sub` токена.
 
 | Метод | Путь | Успешный ответ |
 | --- | --- | --- |
+| GET | `/api/users/{accountId}` | `200`, публичный профиль без JWT |
 | GET | `/api/users/me` | `200` с тегом, отображаемым именем, датой создания, ID аккаунта и описанием |
 | PATCH | `/api/users/me` | `200` с текущими значениями отображаемого имени и описания |
 | POST | `/api/users/me/avatar` | `200`, `{"objectKey":"..."}` |
@@ -13,7 +16,7 @@
 
 ## Чтение профиля
 
-Пример ответа на `GET /api/users/me` сразу после активации аккаунта с `displayName`, указанным при регистрации.
+Пример ответа на `GET /api/users/{accountId}` или `GET /api/users/me` сразу после активации аккаунта с `displayName`, указанным при регистрации.
 
 ```json
 {
