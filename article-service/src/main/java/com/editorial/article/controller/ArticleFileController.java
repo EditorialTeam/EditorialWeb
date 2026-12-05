@@ -55,8 +55,9 @@ public class ArticleFileController {
     @DeleteMapping("/{articleId}/{imageId}")
     public void delete(@PathVariable long articleId,
                        @PathVariable long imageId,
+                       @RequestParam String category,
                        @AuthenticationPrincipal Jwt jwt) {
-        service.delete(Long.parseLong(jwt.getSubject()), articleId, imageId, jwt.getClaimAsString("role"));
+        service.delete(Long.parseLong(jwt.getSubject()), articleId, imageId, jwt.getClaimAsString("role"), category);
     }
 
     @PutMapping(value = "/{articleId}/{imageId}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

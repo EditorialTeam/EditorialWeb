@@ -21,10 +21,11 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.FileNotFoundException;
 import java.util.List;
 
 @Service
-public class ArticleFileService {
+public class    ArticleFileService {
     private final RestFileServiceClient restFileServiceClient;
     private final ArticleRepository repository;
     private final ArticleImageRepository imageRepository;
@@ -144,15 +145,27 @@ public class ArticleFileService {
     }
 
     @Transactional
-    public void delete(long authorAccountId, long articleId, long imageId, String role) {
+    public void delete(long authorAccountId, long articleId, long imageId, String role, String category) {
         Article foundArticle = repository.findByIdForUpdate(articleId).orElseThrow(ArticleNotFoundException::new);
         checkIfEditable(foundArticle, authorAccountId, role);
-        ArticleImage foundImage = imageRepository.findById(imageId).orElseThrow(ArticleImageNotFoundException::new);
 
-        if (foundImage.getArticle().getId() != articleId) throw new AccessDeniedException("Image doesn't belong to this article");
+        String objectKey;
 
-        String objectKey = foundImage.getObjectKey();
-        imageRepository.delete(foundImage);
+        if (category.equals("COVER")) {
+            objectKey = foundArticle.getCoverObjectKey();
+            foundArticle.setCoverObjectKey(null);
+        } else if (category.equals("ARTICLE_IMAGE")) {
+            ArticleImage foundImage = imageRepository.findById(imageId).orElseThrow(ArticleImageNotFoundException::new);
+
+            if (foundImage.getArticle().getId() != articleId)
+                throw new AccessDeniedException("Image doesn't belong to this article");
+
+            objectKey = foundImage.getObjectKey();
+            imageRepository.delete(foundImage);
+        } else {
+            objectKey = null;
+            throw new AccessDeniedException("Can't delete this type");
+        }
 
         if (objectKey != null) {
             TransactionSynchronizationManager.registerSynchronization(
