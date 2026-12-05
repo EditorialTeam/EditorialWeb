@@ -77,13 +77,13 @@ public class AccountService {
         if (username != null && !foundAccount.getUsername().equals(username.toLowerCase(Locale.ROOT))) {
             username = username.toLowerCase(Locale.ROOT);
             if (repository.existsByUsername(username)) throw new AccountAlreadyExistsException("Account with this username already exists");
-            foundAccount.setUsername(username);
+            foundAccount.setUsername(username.strip());
         }
 
         if (email != null && !foundAccount.getEmail().equals(email.toLowerCase(Locale.ROOT))) {
             email = email.toLowerCase(Locale.ROOT);
             if (repository.existsByEmail(email)) throw new AccountAlreadyExistsException("Account already exists");
-            foundAccount.setEmail(email);
+            foundAccount.setEmail(email.strip());
         }
 
         if (role != null) foundAccount.setRole(AccountRole.valueOf(role));
