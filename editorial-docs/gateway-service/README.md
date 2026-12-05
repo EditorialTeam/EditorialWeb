@@ -20,6 +20,8 @@
 
 Подтверждение почты и повторная отправка кода доступны как `POST /api/auth/verify` и `POST /api/auth/resend` через существующий auth-маршрут. JWT для них не требуется. Внутренний `POST /api/internal/mail/verification` вызывается auth-service напрямую и через gateway недоступен. [Почтовый сервис](../mail-service/README.md).
 
+Восстановление пароля также использует `/api/auth/**`: `POST /api/auth/forgotten-password-send`, `POST /api/auth/resend-password-verification` и `POST /api/auth/verify-password`. Все три метода доступны без JWT. [Форматы запросов и ограничения](../auth-service/README.md#восстановление-пароля).
+
 Для защищённых методов передавайте `Authorization: Bearer <accessToken>`. Подпись, срок действия и параметры JWT проверяет целевой сервис. Article-service проверяет доступ к операциям со статьями, а user-service выбирает профиль текущего пользователя по `sub` токена. Оба административных префикса требуют роль `ADMIN` в целевых сервисах.
 
 User-service и article-service получают публичные ключи напрямую у auth-service по адресу `http://auth-service:8080/.well-known/jwks.json` внутри сети Compose.

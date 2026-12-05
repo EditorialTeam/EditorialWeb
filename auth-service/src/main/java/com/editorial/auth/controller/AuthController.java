@@ -1,17 +1,10 @@
 package com.editorial.auth.controller;
 
 import com.editorial.auth.dto.account.GetAccountsResponse;
-import com.editorial.auth.dto.auth.AccountRegisterResponse;
-import com.editorial.auth.dto.auth.AuthMeResponse;
-import com.editorial.auth.dto.auth.LoginRequest;
-import com.editorial.auth.dto.auth.LoginResponse;
-import com.editorial.auth.dto.auth.LogoutRequest;
-import com.editorial.auth.dto.auth.RegisterAccountRequest;
-import com.editorial.auth.dto.auth.ResendRequest;
-import com.editorial.auth.dto.auth.SendVerificationCodeRequest;
-import com.editorial.auth.dto.auth.VerifyCodeRequest;
+import com.editorial.auth.dto.auth.*;
 import com.editorial.auth.dto.token.RefreshRequest;
 import com.editorial.auth.dto.token.RefreshResponse;
+import com.editorial.auth.exception.AccountTimedOutException;
 import com.editorial.auth.exception.InvalidEmailCodeException;
 import com.editorial.auth.exception.NotEnoughAttempsException;
 import com.editorial.auth.exception.VerificationCodeExpiredException;
@@ -53,10 +46,28 @@ public class AuthController {
         return ResponseEntity.ok(new AuthMeResponse(account.role(), account.status()));
     }
 
+    @PostMapping("/resend-password-verification")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void resendPasswordEmail(@RequestBody ResendRequest request) {
+        emailVerificationService.resend(request.email(), true);
+    }
+
+    @PostMapping("/verify-password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void verifyPassword(@Valid @RequestBody VerifyPasswordRequest request) {
+        VerificationStatus decision = emailVerificationService.verifyPassword(request.email(), request.emailCode(), request.password());
+
+        switch(decision) {
+            case CODE_DOES_NOT_MATCH -> throw new InvalidEmailCodeException();
+            case CODE_EXPIRED -> throw new VerificationCodeExpiredException();
+            case OUT_OF_ATTEMPTS -> throw new NotEnoughAttempsException();
+            case TIMEOUT -> throw new AccountTimedOutException();
+        }
+    }
     @PostMapping("/resend")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void resend(@RequestBody ResendRequest request) {
-        emailVerificationService.resend(request.email());
+        emailVerificationService.resend(request.email(), false);
     }
 
     @PostMapping("/verify")
@@ -65,11 +76,19 @@ public class AuthController {
         VerificationStatus decision = emailVerificationService.verifyEmail(verifyCodeRequest.email(), verifyCodeRequest.emailCode());
 
         switch(decision) {
-            case VerificationStatus.CODE_DOES_NOT_MATCH -> throw new InvalidEmailCodeException();
-            case VerificationStatus.CODE_EXPIRED -> throw new VerificationCodeExpiredException();
-            case VerificationStatus.OUT_OF_ATTEMPTS -> throw new NotEnoughAttempsException();
+            case CODE_DOES_NOT_MATCH -> throw new InvalidEmailCodeException();
+            case CODE_EXPIRED -> throw new VerificationCodeExpiredException();
+            case OUT_OF_ATTEMPTS -> throw new NotEnoughAttempsException();
+            case TIMEOUT -> throw new AccountTimedOutException();
         }
     }
+
+    @PostMapping("/forgotten-password-send")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void sendForgottenPasswordCode(@RequestBody @Valid SendPasswordVerificationCodeRequest request) {
+        emailVerificationService.sendForgottenPasswordCode(request);
+    }
+
 
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.OK)
