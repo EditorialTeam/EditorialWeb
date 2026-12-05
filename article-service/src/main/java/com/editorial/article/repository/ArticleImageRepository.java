@@ -1,6 +1,5 @@
 package com.editorial.article.repository;
 
-import com.editorial.article.model.entity.Article;
 import com.editorial.article.model.entity.ArticleImage;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;

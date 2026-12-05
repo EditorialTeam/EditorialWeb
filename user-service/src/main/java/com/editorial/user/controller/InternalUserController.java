@@ -2,7 +2,7 @@ package com.editorial.user.controller;
 
 import com.editorial.user.dto.client.BatchUsersRequest;
 import com.editorial.user.dto.client.PublicUserResponse;
-import com.editorial.user.service.UserService;
+import com.editorial.user.service.profile.UserService;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;

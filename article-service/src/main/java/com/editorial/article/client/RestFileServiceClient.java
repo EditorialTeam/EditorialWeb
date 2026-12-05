@@ -2,7 +2,6 @@ package com.editorial.article.client;
 
 import com.editorial.article.dto.client.UploadFileResponse;
 import com.editorial.article.exception.FileUploadException;
-import com.editorial.article.exception.InvalidFileRequestException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.MediaType;
@@ -11,7 +10,6 @@ import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
-import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.multipart.MultipartFile;
 
 @Component

@@ -1,8 +1,6 @@
 package com.editorial.auth.controller;
 
-import com.editorial.auth.service.JwtService;
-import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.stereotype.Controller;
+import com.editorial.auth.service.token.JwtService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 

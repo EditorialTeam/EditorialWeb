@@ -1,6 +1,6 @@
 package com.editorial.auth.job;
 
-import com.editorial.auth.service.AccountService;
+import com.editorial.auth.service.account.AccountService;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 

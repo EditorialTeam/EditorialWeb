@@ -2,12 +2,11 @@ package com.editorial.user.consumer;
 
 import com.editorial.user.consumer.event.ProfileCreationRequested;
 import com.editorial.user.dto.user.RegisterUserProfileRequest;
-import com.editorial.user.service.UserService;
+import com.editorial.user.service.profile.UserService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.stereotype.Component;
-
 
 @Slf4j
 @Component

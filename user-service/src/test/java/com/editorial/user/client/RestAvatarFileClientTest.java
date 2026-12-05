@@ -1,26 +1,26 @@
 package com.editorial.user.client;
 
+import com.editorial.user.controller.UserController;
 import com.editorial.user.exception.FileNotUploadedException;
 import com.editorial.user.exception.GlobalExceptionHandler;
-import com.editorial.user.controller.UserController;
 import com.editorial.user.model.User;
-import com.editorial.user.repository.UserRepository;
 import com.editorial.user.repository.OutboxEventsRepository;
-import com.editorial.user.service.UserService;
+import com.editorial.user.repository.UserRepository;
+import com.editorial.user.service.profile.UserService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.test.web.client.MockRestServiceServer;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.springframework.web.client.RestClient;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.client.RestClient;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.List;

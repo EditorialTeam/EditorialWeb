@@ -1,23 +1,35 @@
 package com.editorial.auth.controller;
 
 import com.editorial.auth.dto.account.GetAccountsResponse;
-import com.editorial.auth.dto.auth.*;
+import com.editorial.auth.dto.auth.AccountRegisterResponse;
+import com.editorial.auth.dto.auth.AuthMeResponse;
+import com.editorial.auth.dto.auth.LoginRequest;
+import com.editorial.auth.dto.auth.LoginResponse;
+import com.editorial.auth.dto.auth.LogoutRequest;
+import com.editorial.auth.dto.auth.RegisterAccountRequest;
+import com.editorial.auth.dto.auth.ResendRequest;
+import com.editorial.auth.dto.auth.SendVerificationCodeRequest;
+import com.editorial.auth.dto.auth.VerifyCodeRequest;
 import com.editorial.auth.dto.token.RefreshRequest;
 import com.editorial.auth.dto.token.RefreshResponse;
-import com.editorial.auth.exception.AccountTimedOutException;
 import com.editorial.auth.exception.InvalidEmailCodeException;
 import com.editorial.auth.exception.NotEnoughAttempsException;
 import com.editorial.auth.exception.VerificationCodeExpiredException;
 import com.editorial.auth.model.enums.VerificationStatus;
-import com.editorial.auth.service.AccountService;
-import com.editorial.auth.service.AuthService;
-import com.editorial.auth.service.EmailVerificationService;
+import com.editorial.auth.service.account.AccountService;
+import com.editorial.auth.service.authentication.AuthService;
+import com.editorial.auth.service.verification.EmailVerificationService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Objects;
 
