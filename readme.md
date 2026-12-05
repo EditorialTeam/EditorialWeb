@@ -1,6 +1,6 @@
 # EditorialWeb
 
-Бэкенд редакционной системы с регистрацией и подтверждением почты, профилями и аватарами, статьями и изображениями, комментариями, реакциями и очередью модерации.
+Бэкенд редакционной системы с регистрацией, подтверждением почты и восстановлением пароля, профилями и аватарами, статьями и изображениями, комментариями, реакциями и очередью модерации.
 
 - [Документация всех сервисов и API](editorial-docs/README.md)
 - [Запуск, конфигурация, сборка и деплой](editorial-docs/operations.md)
@@ -10,7 +10,7 @@
 | Модуль | Назначение |
 | --- | --- |
 | [gateway-service](editorial-docs/gateway-service/README.md) | Единая HTTP-точка входа и CORS |
-| [auth-service](editorial-docs/auth-service/README.md) | Аккаунты, подтверждение почты, JWT, refresh tokens, роли и очистка неподтверждённых регистраций |
+| [auth-service](editorial-docs/auth-service/README.md) | Аккаунты, подтверждение почты, восстановление пароля, JWT, refresh tokens, роли и очистка неподтверждённых регистраций |
 | [mail-service](editorial-docs/mail-service/README.md) | Отправка кодов подтверждения через SMTP |
 | [user-service](editorial-docs/user-service/README.md) | Профили, аватары и внутренний пакетный API профилей |
 | [article-service](editorial-docs/article-service/README.md) | Статьи, модерация, комментарии, реакции, обложки и изображения |
@@ -37,7 +37,7 @@ docker compose up -d --build
 docker compose ps
 ```
 
-Gateway принимает запросы на [http://localhost:8080](http://localhost:8080). Консоль MinIO доступна на [http://127.0.0.1:9001](http://127.0.0.1:9001): войдите с реквизитами из `.env` и создайте bucket `editorial-media`. Автоматическое создание bucket в текущем коде отсутствует.
+Gateway принимает запросы на [http://localhost:8080](http://localhost:8080). Консоль MinIO доступна на [http://127.0.0.1:9001](http://127.0.0.1:9001): войдите с реквизитами из `.env` и создайте bucket `editorial-media`.
 
 Письма по умолчанию перехватываются локальным Mailpit и доступны на [http://127.0.0.1:8025](http://127.0.0.1:8025). Реальным получателям они не отправляются. Для внешнего SMTP в `.env.example` есть настройки Яндекс Почты; [параметры mail-service](editorial-docs/mail-service/README.md#smtp-и-локальная-почта) описаны отдельно.
 
@@ -69,6 +69,12 @@ JWT выдаёт auth-service, а user-service и article-service проверя
 
 Назначение ролей и блокировка аккаунтов описаны в [разделе управления аккаунтами](editorial-docs/auth-service/README.md#управление-аккаунтами).
 
+## Восстановление пароля
+
+Для активного аккаунта запросите код через `POST /api/auth/forgotten-password-send` с `email`, затем вызовите `POST /api/auth/verify-password` с `email`, строковым `emailCode` и новым `password`. При необходимости повторно отправьте код через `POST /api/auth/resend-password-verification`. JWT для этих методов не требуется.
+
+Код действует 15 минут; повторная отправка доступна через 60 секунд. После успешной смены пароля код и все refresh-токены аккаунта удаляются. [Форматы запросов, ограничения и ошибки](editorial-docs/auth-service/README.md#восстановление-пароля).
+
 ## Проверки и диагностика
 
 Для запуска тестов нужны JDK 21, Maven и Docker для PostgreSQL в Testcontainers. Из корня проекта:
@@ -83,4 +89,4 @@ mvn -B clean test
 docker compose logs --tail 100 gateway-service auth-service mail-service user-service article-service file-service
 ```
 
-Полные переменные окружения, адреса баз, команды сборки и текущие ограничения описаны в [инструкции эксплуатации](editorial-docs/operations.md). Фронтенд в этот репозиторий и Compose не входит.
+Полные переменные окружения, адреса баз, команды сборки описаны в [инструкции эксплуатации](editorial-docs/operations.md). Репозиторий содержит backend-сервисы и конфигурацию инфраструктуры.

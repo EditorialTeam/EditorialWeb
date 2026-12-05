@@ -1,22 +1,21 @@
 package com.editorial.file.service;
 
-import com.editorial.file.configuration.MinioConfig;
 import com.editorial.file.configuration.MinioProperties;
 import com.editorial.file.dto.UploadFileResponse;
 import com.editorial.file.exception.FileStorageException;
 import com.editorial.file.exception.UploadedFileNotFoundException;
 import com.editorial.file.model.enums.FileCategory;
+import io.minio.GetObjectArgs;
+import io.minio.GetObjectResponse;
+import io.minio.MinioClient;
+import io.minio.PutObjectArgs;
+import io.minio.RemoveObjectArgs;
 import io.minio.errors.ErrorResponseException;
 import org.apache.tika.Tika;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
-
-import io.minio.*;
-
-import java.io.FileNotFoundException;
-import java.io.IOException;
 import java.io.InputStream;
 import java.util.Objects;
 import java.util.UUID;
