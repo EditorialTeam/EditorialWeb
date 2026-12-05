@@ -61,7 +61,10 @@ public class EmailVerificationService {
     }
 
     public VerificationStatus checkCode(String emailCode, EmailVerification verification, Instant now) {
-        if (passwordEncoder.matches(emailCode, verification.getCodeHash())
+        if (verification.getTimeoutUntil() != null && now.isBefore(verification.getTimeoutUntil())) {
+            return VerificationStatus.TIMEOUT;
+        }
+        else if (passwordEncoder.matches(emailCode, verification.getCodeHash())
                 && verification.getAttempts() != 2 && now.isBefore(verification.getExpiresAt())) {
             return VerificationStatus.SUCCESS;
         } else if (!passwordEncoder.matches(emailCode, verification.getCodeHash())
@@ -69,8 +72,6 @@ public class EmailVerificationService {
             return VerificationStatus.CODE_DOES_NOT_MATCH;
         } else if (!now.isBefore(verification.getExpiresAt()) && verification.getAttempts() < 2) {
             return VerificationStatus.CODE_EXPIRED;
-        } else if (verification.getTimeoutUntil() != null && now.isBefore(verification.getTimeoutUntil())) {
-            return VerificationStatus.TIMEOUT;
         }
         else {
             return VerificationStatus.OUT_OF_ATTEMPTS;
