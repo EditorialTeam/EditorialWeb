@@ -59,6 +59,12 @@ public class ArticleService {
         this.eventPublisher = eventPublisher;
     }
 
+    private void publishPredictionChanged(long articleId) {
+        if (eventPublisher != null) {
+            eventPublisher.publishEvent(new ArticlePredictionChangedEvent(articleId));
+        }
+    }
+
     private void checkIfEditable(Article article, long accountId, String role) {
         if (role.equals("AUTHOR") && article.getStatus().name().equals("PENDING_REVIEW")
                 && article.getAuthorAccountId() == accountId)
@@ -149,7 +155,7 @@ public class ArticleService {
     @CacheEvict(cacheNames = "publishedArticles", allEntries = true)
     public Article add(CreateArticleRequest requestBody, Long accountId) {
         Article saved = repository.save(new Article(requestBody.title(), requestBody.content(), accountId, ArticleStatus.DRAFT));
-        eventPublisher.publishEvent(new ArticlePredictionChangedEvent(saved.getId()));
+        publishPredictionChanged(saved.getId());
         return saved;
     }
 
@@ -168,7 +174,7 @@ public class ArticleService {
         response.setTitle(request.title());
         response.setContent(request.content());
         response.setUpdatedAt(Instant.now());
-        eventPublisher.publishEvent(new ArticlePredictionChangedEvent(response.getId()));
+        publishPredictionChanged(response.getId());
 
         return response;
     }
@@ -205,7 +211,7 @@ public class ArticleService {
             response.setContent(request.content());
 
         response.setUpdatedAt(Instant.now());
-        eventPublisher.publishEvent(new ArticlePredictionChangedEvent(response.getId()));
+        publishPredictionChanged(response.getId());
         return response;
     }
 
@@ -227,7 +233,7 @@ public class ArticleService {
         foundArticle.setStatus(ArticleStatus.valueOf("PENDING_REVIEW"));
         foundArticle.setRejectionReason("");
         foundArticle.setModeratedAt(null);
-        eventPublisher.publishEvent(new ArticlePredictionChangedEvent(foundArticle.getId()));
+        publishPredictionChanged(foundArticle.getId());
     }
 
     @Transactional(readOnly = true)
