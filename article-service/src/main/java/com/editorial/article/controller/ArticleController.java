@@ -1,5 +1,6 @@
 package com.editorial.article.controller;
 
+import com.editorial.article.dto.article.ArticlePredictionResponseDto;
 import com.editorial.article.dto.article.CreateArticleRequest;
 import com.editorial.article.dto.article.GetArticlesResponse;
 import com.editorial.article.dto.article.PatchArticleRequest;
@@ -7,6 +8,7 @@ import com.editorial.article.dto.article.UpdateArticleRequest;
 import com.editorial.article.model.entity.Article;
 import com.editorial.article.model.enums.ArticleStatus;
 import com.editorial.article.service.article.ArticleService;
+import com.editorial.article.service.prediction.ArticlePredictionService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -36,8 +38,11 @@ import java.util.Objects;
 @RequestMapping("/api/articles")
 public class ArticleController {
     private final ArticleService service;
-    public ArticleController(ArticleService service) {
+    private final ArticlePredictionService predictionService;
+
+    public ArticleController(ArticleService service, ArticlePredictionService predictionService) {
         this.service = service;
+        this.predictionService = predictionService;
     }
 
     @GetMapping
@@ -110,6 +115,16 @@ public class ArticleController {
     public void archive(@PathVariable long id,
                         @AuthenticationPrincipal Jwt jwt) {
         service.archiveArticle(id, Long.parseLong(jwt.getSubject()), jwt.getClaimAsString("role"));
+    }
+
+    @GetMapping("/{id}/prediction")
+    public ResponseEntity<ArticlePredictionResponseDto> getArticlePrediction(
+            @PathVariable long id,
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        String role = jwt.getClaimAsString("role");
+        long accountId = Long.parseLong(Objects.requireNonNull(jwt.getSubject()));
+        return ResponseEntity.ok(predictionService.getPrediction(id, accountId, role));
     }
 
     @PostMapping("/{id}/withdraw-from-review")

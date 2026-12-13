@@ -4,8 +4,14 @@ import com.editorial.article.client.UserProfileClient;
 import com.editorial.article.dto.article.CreateArticleRequest;
 import com.editorial.article.dto.client.UserProfileInfoDto;
 import com.editorial.article.model.entity.Article;
+import com.editorial.article.model.entity.ArticlePrediction;
+import com.editorial.article.model.entity.Reaction;
 import com.editorial.article.model.enums.ArticleStatus;
+import com.editorial.article.model.enums.ReactionType;
+import com.editorial.article.repository.ArticlePredictionRepository;
 import com.editorial.article.repository.ArticleRepository;
+import com.editorial.article.repository.ReactionRepository;
+import com.editorial.article.service.prediction.ArticlePredictionService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,9 +30,13 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.ObjectMapper;
 
+import java.time.Instant;
 import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -34,6 +44,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -58,6 +69,12 @@ public class ArticleApiIntegrationTest {
     private ArticleRepository articleRepository;
 
     @Autowired
+    private ReactionRepository reactionRepository;
+
+    @Autowired
+    private ArticlePredictionRepository predictionRepository;
+
+    @Autowired
     private CacheManager cacheManager;
 
     @MockitoBean
@@ -67,6 +84,8 @@ public class ArticleApiIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        predictionRepository.deleteAll();
+        reactionRepository.deleteAll();
         articleRepository.deleteAll();
         cacheManager.getCacheNames().forEach(name -> {
             var cache = cacheManager.getCache(name);
@@ -301,5 +320,168 @@ public class ArticleApiIntegrationTest {
                         .header("If-None-Match", etag)
                         .with(userJwt))
                 .andExpect(status().isNotModified());
+    }
+
+    @Test
+    void shouldPersistReactionCreatedAtAndUpdateUpdatedAtOnlyOnTypeChange() throws Exception {
+        Article published = articleRepository.save(new Article("Reaction Timestamps", "Content", 10L, ArticleStatus.PUBLISHED));
+
+        var userJwt = jwt().jwt(builder -> builder.subject("77").claim("role", "USER"))
+                .authorities(new SimpleGrantedAuthority("ROLE_USER"));
+
+        mockMvc.perform(put("/api/articles/" + published.getId() + "/reactions")
+                        .with(userJwt)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reactionType\":\"LIKE\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.reactionType").value("LIKE"));
+
+        Reaction created = reactionRepository.findByArticleIdAndAuthorAccountId(published.getId(), 77L).orElseThrow();
+        Instant createdAt = created.getCreatedAt();
+        assertNotNull(createdAt);
+        assertNull(created.getUpdatedAt());
+
+        mockMvc.perform(put("/api/articles/" + published.getId() + "/reactions")
+                        .with(userJwt)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reactionType\":\"LIKE\"}"))
+                .andExpect(status().isOk());
+
+        Reaction unchanged = reactionRepository.findByArticleIdAndAuthorAccountId(published.getId(), 77L).orElseThrow();
+        assertEquals(createdAt, unchanged.getCreatedAt());
+        assertNull(unchanged.getUpdatedAt());
+
+        mockMvc.perform(put("/api/articles/" + published.getId() + "/reactions")
+                        .with(userJwt)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reactionType\":\"FIRE\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.reactionType").value("FIRE"));
+
+        Reaction updated = reactionRepository.findByArticleIdAndAuthorAccountId(published.getId(), 77L).orElseThrow();
+        assertEquals(ReactionType.FIRE, updated.getReactionType());
+        assertEquals(createdAt, updated.getCreatedAt());
+        assertNotNull(updated.getUpdatedAt());
+    }
+
+    @Test
+    void shouldPersistAndResetModeratedAtAcrossModerationLifecycle() throws Exception {
+        Article article = articleRepository.save(new Article("Moderation Lifecycle", "Content", 42L, ArticleStatus.PENDING_REVIEW));
+
+        var authorJwt = jwt().jwt(builder -> builder.subject("42").claim("role", "AUTHOR"))
+                .authorities(new SimpleGrantedAuthority("ROLE_AUTHOR"));
+        var editorJwt = jwt().jwt(builder -> builder.subject("2").claim("role", "EDITOR"))
+                .authorities(new SimpleGrantedAuthority("ROLE_EDITOR"));
+
+        mockMvc.perform(post("/api/editor/articles/" + article.getId() + "/moderate")
+                        .param("decision", "REJECTED")
+                        .with(editorJwt)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"rejectionReason\":\"Add references\"}"))
+                .andExpect(status().isNoContent());
+
+        Article rejected = articleRepository.findById(article.getId()).orElseThrow();
+        assertEquals(ArticleStatus.REJECTED, rejected.getStatus());
+        assertNotNull(rejected.getModeratedAt());
+        assertNull(rejected.getPublishedAt());
+        assertEquals("Add references", rejected.getRejectionReason());
+
+        mockMvc.perform(post("/api/articles/" + article.getId() + "/submit")
+                        .with(authorJwt))
+                .andExpect(status().isNoContent());
+
+        Article resubmitted = articleRepository.findById(article.getId()).orElseThrow();
+        assertEquals(ArticleStatus.PENDING_REVIEW, resubmitted.getStatus());
+        assertNull(resubmitted.getModeratedAt());
+        assertEquals("", resubmitted.getRejectionReason());
+
+        mockMvc.perform(post("/api/editor/articles/" + article.getId() + "/moderate")
+                        .param("decision", "APPROVED")
+                        .with(editorJwt))
+                .andExpect(status().isNoContent());
+
+        Article published = articleRepository.findById(article.getId()).orElseThrow();
+        assertEquals(ArticleStatus.PUBLISHED, published.getStatus());
+        assertNotNull(published.getModeratedAt());
+        assertNotNull(published.getPublishedAt());
+    }
+
+    @Test
+    void shouldEnforcePredictionAccessControlAndReturnSavedPrediction() throws Exception {
+        Article draft = articleRepository.save(new Article("Draft Prediction", "Content", 42L, ArticleStatus.DRAFT));
+        String fingerprint = ArticlePredictionService.computeFingerprint(draft, 0);
+        predictionRepository.save(new ArticlePrediction(
+                draft.getId(), 0.87, true, "HIGH", 95.5,
+                0.05, 0.15, 0.80, fingerprint,
+                "editorial-multitask", "epoch-2", Instant.now()
+        ));
+
+        var ownerJwt = jwt().jwt(builder -> builder.subject("42").claim("role", "AUTHOR"))
+                .authorities(new SimpleGrantedAuthority("ROLE_AUTHOR"));
+        var otherAuthorJwt = jwt().jwt(builder -> builder.subject("99").claim("role", "AUTHOR"))
+                .authorities(new SimpleGrantedAuthority("ROLE_AUTHOR"));
+        var editorJwt = jwt().jwt(builder -> builder.subject("2").claim("role", "EDITOR"))
+                .authorities(new SimpleGrantedAuthority("ROLE_EDITOR"));
+        var adminJwt = jwt().jwt(builder -> builder.subject("1").claim("role", "ADMIN"))
+                .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"));
+
+        mockMvc.perform(get("/api/articles/" + draft.getId() + "/prediction"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/api/articles/" + draft.getId() + "/prediction").with(otherAuthorJwt))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/articles/" + draft.getId() + "/prediction").with(ownerJwt))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("READY"))
+                .andExpect(jsonPath("$.stale").value(false))
+                .andExpect(jsonPath("$.approvalProbability").value(0.87))
+                .andExpect(jsonPath("$.predictedEngagementLevel").value("HIGH"))
+                .andExpect(jsonPath("$.predictedEngagementScore").value(95.5))
+                .andExpect(jsonPath("$.modelVersion").value("epoch-2"));
+
+        mockMvc.perform(get("/api/articles/" + draft.getId() + "/prediction").with(editorJwt))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("READY"));
+
+        mockMvc.perform(get("/api/articles/" + draft.getId() + "/prediction").with(adminJwt))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/articles/999999/prediction").with(adminJwt))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void shouldSortEditorQueueByRiskAndEngagementWithNullsLast() throws Exception {
+        Article lowRisk = articleRepository.save(new Article("Low Risk", "Body", 10L, ArticleStatus.PENDING_REVIEW));
+        Article highRisk = articleRepository.save(new Article("High Risk", "Body", 11L, ArticleStatus.PENDING_REVIEW));
+        Article noPrediction = articleRepository.save(new Article("No Pred", "Body", 12L, ArticleStatus.PENDING_REVIEW));
+
+        predictionRepository.save(new ArticlePrediction(
+                lowRisk.getId(), 0.90, true, "HIGH", 110.0,
+                0.05, 0.15, 0.80, ArticlePredictionService.computeFingerprint(lowRisk, 0),
+                "editorial-multitask", "epoch-2", Instant.now()
+        ));
+        predictionRepository.save(new ArticlePrediction(
+                highRisk.getId(), 0.20, false, "LOW", 1.5,
+                0.80, 0.15, 0.05, ArticlePredictionService.computeFingerprint(highRisk, 0),
+                "editorial-multitask", "epoch-2", Instant.now()
+        ));
+
+        var editorJwt = jwt().jwt(builder -> builder.subject("2").claim("role", "EDITOR"))
+                .authorities(new SimpleGrantedAuthority("ROLE_EDITOR"));
+
+        mockMvc.perform(get("/api/editor/articles").param("sortBy", "risk").with(editorJwt))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].id").value(highRisk.getId()))
+                .andExpect(jsonPath("$.content[1].id").value(lowRisk.getId()))
+                .andExpect(jsonPath("$.content[2].id").value(noPrediction.getId()))
+                .andExpect(jsonPath("$.content[2].predictionStatus").value("PENDING"));
+
+        mockMvc.perform(get("/api/editor/articles").param("sortBy", "engagement").with(editorJwt))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].id").value(lowRisk.getId()))
+                .andExpect(jsonPath("$.content[1].id").value(highRisk.getId()))
+                .andExpect(jsonPath("$.content[2].id").value(noPrediction.getId()));
     }
 }

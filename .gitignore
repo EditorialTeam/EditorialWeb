@@ -50,3 +50,13 @@ dist/
 **/dist/
 *.tsbuildinfo
 .npm
+
+# Data and runtime cache for AI
+ai-service/data/raw/*
+!ai-service/data/raw/.gitkeep
+ai-service/data/processed/*.jsonl
+ai-service/data/processed/*.csv
+ai-service/data/processed/*.parquet
+ai-service/.djl.ai/
+ml-pipeline/data/
+*.tmp
