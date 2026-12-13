@@ -4,11 +4,14 @@ import com.editorial.article.client.UserProfileClient;
 import com.editorial.article.dto.article.CreateArticleRequest;
 import com.editorial.article.dto.client.UserProfileInfoDto;
 import com.editorial.article.model.entity.Article;
+import com.editorial.article.model.entity.ArticlePrediction;
 import com.editorial.article.model.entity.Reaction;
 import com.editorial.article.model.enums.ArticleStatus;
 import com.editorial.article.model.enums.ReactionType;
+import com.editorial.article.repository.ArticlePredictionRepository;
 import com.editorial.article.repository.ArticleRepository;
 import com.editorial.article.repository.ReactionRepository;
+import com.editorial.article.service.prediction.ArticlePredictionService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -69,6 +72,9 @@ public class ArticleApiIntegrationTest {
     private ReactionRepository reactionRepository;
 
     @Autowired
+    private ArticlePredictionRepository predictionRepository;
+
+    @Autowired
     private CacheManager cacheManager;
 
     @MockitoBean
@@ -78,6 +84,7 @@ public class ArticleApiIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        predictionRepository.deleteAll();
         reactionRepository.deleteAll();
         articleRepository.deleteAll();
         cacheManager.getCacheNames().forEach(name -> {
@@ -397,5 +404,84 @@ public class ArticleApiIntegrationTest {
         assertEquals(ArticleStatus.PUBLISHED, published.getStatus());
         assertNotNull(published.getModeratedAt());
         assertNotNull(published.getPublishedAt());
+    }
+
+    @Test
+    void shouldEnforcePredictionAccessControlAndReturnSavedPrediction() throws Exception {
+        Article draft = articleRepository.save(new Article("Draft Prediction", "Content", 42L, ArticleStatus.DRAFT));
+        String fingerprint = ArticlePredictionService.computeFingerprint(draft, 0);
+        predictionRepository.save(new ArticlePrediction(
+                draft.getId(), 0.87, true, "HIGH", 95.5,
+                0.05, 0.15, 0.80, fingerprint,
+                "editorial-multitask", "epoch-2", Instant.now()
+        ));
+
+        var ownerJwt = jwt().jwt(builder -> builder.subject("42").claim("role", "AUTHOR"))
+                .authorities(new SimpleGrantedAuthority("ROLE_AUTHOR"));
+        var otherAuthorJwt = jwt().jwt(builder -> builder.subject("99").claim("role", "AUTHOR"))
+                .authorities(new SimpleGrantedAuthority("ROLE_AUTHOR"));
+        var editorJwt = jwt().jwt(builder -> builder.subject("2").claim("role", "EDITOR"))
+                .authorities(new SimpleGrantedAuthority("ROLE_EDITOR"));
+        var adminJwt = jwt().jwt(builder -> builder.subject("1").claim("role", "ADMIN"))
+                .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"));
+
+        mockMvc.perform(get("/api/articles/" + draft.getId() + "/prediction"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/api/articles/" + draft.getId() + "/prediction").with(otherAuthorJwt))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/articles/" + draft.getId() + "/prediction").with(ownerJwt))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("READY"))
+                .andExpect(jsonPath("$.stale").value(false))
+                .andExpect(jsonPath("$.approvalProbability").value(0.87))
+                .andExpect(jsonPath("$.predictedEngagementLevel").value("HIGH"))
+                .andExpect(jsonPath("$.predictedEngagementScore").value(95.5))
+                .andExpect(jsonPath("$.modelVersion").value("epoch-2"));
+
+        mockMvc.perform(get("/api/articles/" + draft.getId() + "/prediction").with(editorJwt))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("READY"));
+
+        mockMvc.perform(get("/api/articles/" + draft.getId() + "/prediction").with(adminJwt))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/articles/999999/prediction").with(adminJwt))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void shouldSortEditorQueueByRiskAndEngagementWithNullsLast() throws Exception {
+        Article lowRisk = articleRepository.save(new Article("Low Risk", "Body", 10L, ArticleStatus.PENDING_REVIEW));
+        Article highRisk = articleRepository.save(new Article("High Risk", "Body", 11L, ArticleStatus.PENDING_REVIEW));
+        Article noPrediction = articleRepository.save(new Article("No Pred", "Body", 12L, ArticleStatus.PENDING_REVIEW));
+
+        predictionRepository.save(new ArticlePrediction(
+                lowRisk.getId(), 0.90, true, "HIGH", 110.0,
+                0.05, 0.15, 0.80, ArticlePredictionService.computeFingerprint(lowRisk, 0),
+                "editorial-multitask", "epoch-2", Instant.now()
+        ));
+        predictionRepository.save(new ArticlePrediction(
+                highRisk.getId(), 0.20, false, "LOW", 1.5,
+                0.80, 0.15, 0.05, ArticlePredictionService.computeFingerprint(highRisk, 0),
+                "editorial-multitask", "epoch-2", Instant.now()
+        ));
+
+        var editorJwt = jwt().jwt(builder -> builder.subject("2").claim("role", "EDITOR"))
+                .authorities(new SimpleGrantedAuthority("ROLE_EDITOR"));
+
+        mockMvc.perform(get("/api/editor/articles").param("sortBy", "risk").with(editorJwt))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].id").value(highRisk.getId()))
+                .andExpect(jsonPath("$.content[1].id").value(lowRisk.getId()))
+                .andExpect(jsonPath("$.content[2].id").value(noPrediction.getId()))
+                .andExpect(jsonPath("$.content[2].predictionStatus").value("PENDING"));
+
+        mockMvc.perform(get("/api/editor/articles").param("sortBy", "engagement").with(editorJwt))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].id").value(lowRisk.getId()))
+                .andExpect(jsonPath("$.content[1].id").value(highRisk.getId()))
+                .andExpect(jsonPath("$.content[2].id").value(noPrediction.getId()));
     }
 }

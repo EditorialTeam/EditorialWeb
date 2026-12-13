@@ -12,8 +12,10 @@ import com.editorial.article.model.entity.ArticleImage;
 import com.editorial.article.model.enums.ArticleStatus;
 import com.editorial.article.repository.ArticleImageRepository;
 import com.editorial.article.repository.ArticleRepository;
+import com.editorial.article.service.prediction.ArticlePredictionChangedEvent;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Caching;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,13 +31,16 @@ public class    ArticleFileService {
     private final RestFileServiceClient restFileServiceClient;
     private final ArticleRepository repository;
     private final ArticleImageRepository imageRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     public ArticleFileService(RestFileServiceClient restFileServiceClient,
                               ArticleRepository repository,
-                              ArticleImageRepository imageRepository) {
+                              ArticleImageRepository imageRepository,
+                              ApplicationEventPublisher eventPublisher) {
         this.restFileServiceClient = restFileServiceClient;
         this.repository = repository;
         this.imageRepository = imageRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     private void checkIfEditable(Article article, long accountId, String role) {
@@ -68,6 +73,7 @@ public class    ArticleFileService {
 
         String oldKey = foundImage.getObjectKey();
         foundImage.setObjectKey(key);
+        eventPublisher.publishEvent(new ArticlePredictionChangedEvent(articleId));
 
         if (oldKey != null) {
             TransactionSynchronizationManager.registerSynchronization(
@@ -122,6 +128,7 @@ public class    ArticleFileService {
             String oldKey = foundArticle.getCoverObjectKey();
 
             foundArticle.setCoverObjectKey(key);
+            eventPublisher.publishEvent(new ArticlePredictionChangedEvent(articleId));
 
             if (oldKey != null) {
                 TransactionSynchronizationManager.registerSynchronization(
@@ -137,6 +144,7 @@ public class    ArticleFileService {
         } else if (category.equals("ARTICLE_IMAGE")) {
             String key = uploadFile(articleId, category, file);
             imageRepository.save(new ArticleImage(key, foundArticle));
+            eventPublisher.publishEvent(new ArticlePredictionChangedEvent(articleId));
 
             return key;
         }
@@ -154,6 +162,7 @@ public class    ArticleFileService {
         if (category.equals("COVER")) {
             objectKey = foundArticle.getCoverObjectKey();
             foundArticle.setCoverObjectKey(null);
+            eventPublisher.publishEvent(new ArticlePredictionChangedEvent(articleId));
         } else if (category.equals("ARTICLE_IMAGE")) {
             ArticleImage foundImage = imageRepository.findById(imageId).orElseThrow(ArticleImageNotFoundException::new);
 
@@ -162,6 +171,7 @@ public class    ArticleFileService {
 
             objectKey = foundImage.getObjectKey();
             imageRepository.delete(foundImage);
+            eventPublisher.publishEvent(new ArticlePredictionChangedEvent(articleId));
         } else {
             objectKey = null;
             throw new AccessDeniedException("Can't delete this type");
