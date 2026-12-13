@@ -1,0 +1,50 @@
+dataset:
+  reactions:
+    positive:
+      - LIKE
+      - MELTING
+      - MINDBLOWN
+      - HOT
+      - FIRE
+    negative:
+      - DISLIKE
+    ignored:
+      - CRYING
+      - THINKING
+      - FROZEN
+    timestamp_field: created_at
+
+  engagement:
+    observation_window_hours: 168 # 7 дней
+    weights:
+      w1_positive: 1.0
+      w2_dislike: 1.5
+      w3_comments: 2.0
+    thresholds:
+      medium_min: 5.0
+      high_min: 25.0
+
+  author_history:
+    default_new_author_approval_rate: 0.5
+    min_decided_articles: 1
+
+  split:
+    seed: 42
+    train: 0.70
+    val: 0.15
+    test: 0.15
+
+training:
+  seed: 42
+  batch_size: 64
+  learning_rate: 0.001
+  max_epochs: 15
+  early_stopping_patience: 3
+  approval_loss_weight: 1.0
+  engagement_loss_weight: 1.0
+  grad_clip_norm: 5.0
+  processed_dir: data/processed
+  artifacts_dir: artifacts
+  model_dir: artifacts/model
+  model_name: editorial-multitask
+  gru_replacement_allowed: true

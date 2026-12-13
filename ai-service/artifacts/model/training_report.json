@@ -1,0 +1,162 @@
+{
+  "trainedAt" : "2026-12-13T17:03:25.318112Z",
+  "architecture" : "embedding=128, 2xBiLSTM(hidden=128, bidirectional=true, dropout=0.3), padding-aware pooling(h_last+mean+max=768 -> 256), concat(8 meta)=264 -> shared(128) -> heads(approval=1, engagement=3)",
+  "gruReplacementAllowed" : true,
+  "vocabSize" : 20000,
+  "maxSeqLen" : 256,
+  "metaFeaturesDim" : 8,
+  "hyperparameters" : {
+    "seed" : 42,
+    "batchSize" : 64,
+    "learningRate" : 0.001,
+    "maxEpochs" : 15,
+    "earlyStoppingPatience" : 3,
+    "approvalLossWeight" : 1.0,
+    "engagementLossWeight" : 1.0,
+    "gradClipNorm" : 5.0
+  },
+  "bestEpoch" : 2,
+  "bestValidationLoss" : 0.8057016285327658,
+  "earlyStopped" : true,
+  "modelDir" : "artifacts\\model",
+  "modelName" : "editorial-multitask",
+  "epochs" : [ {
+    "epoch" : 1,
+    "trainBatchMeanLoss" : 0.9283263741920136,
+    "validation" : {
+      "realAndPublic" : {
+        "sampleCount" : 2249,
+        "meanLoss" : 0.8173158360672506,
+        "approvalCount" : 0,
+        "approvalAccuracy" : null,
+        "approvalF1" : null,
+        "engagementCount" : 2249,
+        "engagementAccuracy" : 0.6345042240995998,
+        "engagementMacroF1" : 0.30738336419755447,
+        "engagementConfusionMatrix" : [ [ 4, 14, 178 ], [ 9, 39, 601 ], [ 6, 14, 1384 ] ]
+      },
+      "synthetic" : null
+    }
+  }, {
+    "epoch" : 2,
+    "trainBatchMeanLoss" : 0.6633765488453476,
+    "validation" : {
+      "realAndPublic" : {
+        "sampleCount" : 2249,
+        "meanLoss" : 0.8057016285327658,
+        "approvalCount" : 0,
+        "approvalAccuracy" : null,
+        "approvalF1" : null,
+        "engagementCount" : 2249,
+        "engagementAccuracy" : 0.6473988439306358,
+        "engagementMacroF1" : 0.46031551525357733,
+        "engagementConfusionMatrix" : [ [ 22, 73, 101 ], [ 21, 265, 363 ], [ 19, 216, 1169 ] ]
+      },
+      "synthetic" : null
+    }
+  }, {
+    "epoch" : 3,
+    "trainBatchMeanLoss" : 0.4949714229550025,
+    "validation" : {
+      "realAndPublic" : {
+        "sampleCount" : 2249,
+        "meanLoss" : 1.0930079675982294,
+        "approvalCount" : 0,
+        "approvalAccuracy" : null,
+        "approvalF1" : null,
+        "engagementCount" : 2249,
+        "engagementAccuracy" : 0.6367274344152957,
+        "engagementMacroF1" : 0.3819828691143862,
+        "engagementConfusionMatrix" : [ [ 7, 57, 132 ], [ 5, 152, 492 ], [ 4, 127, 1273 ] ]
+      },
+      "synthetic" : null
+    }
+  }, {
+    "epoch" : 4,
+    "trainBatchMeanLoss" : 0.34171492434664624,
+    "validation" : {
+      "realAndPublic" : {
+        "sampleCount" : 2249,
+        "meanLoss" : 1.7206116570743681,
+        "approvalCount" : 0,
+        "approvalAccuracy" : null,
+        "approvalF1" : null,
+        "engagementCount" : 2249,
+        "engagementAccuracy" : 0.6291685193419297,
+        "engagementMacroF1" : 0.4038681695248632,
+        "engagementConfusionMatrix" : [ [ 11, 65, 120 ], [ 5, 191, 453 ], [ 8, 183, 1213 ] ]
+      },
+      "synthetic" : null
+    }
+  }, {
+    "epoch" : 5,
+    "trainBatchMeanLoss" : 0.2701195072154139,
+    "validation" : {
+      "realAndPublic" : {
+        "sampleCount" : 2249,
+        "meanLoss" : 1.647132259519856,
+        "approvalCount" : 0,
+        "approvalAccuracy" : null,
+        "approvalF1" : null,
+        "engagementCount" : 2249,
+        "engagementAccuracy" : 0.5922632281013784,
+        "engagementMacroF1" : 0.41337726561138904,
+        "engagementConfusionMatrix" : [ [ 14, 100, 82 ], [ 17, 277, 355 ], [ 22, 341, 1041 ] ]
+      },
+      "synthetic" : null
+    }
+  } ],
+  "bestCheckpointTrain" : {
+    "realAndPublic" : {
+      "sampleCount" : 10502,
+      "meanLoss" : 0.4886059093829496,
+      "approvalCount" : 0,
+      "approvalAccuracy" : null,
+      "approvalF1" : null,
+      "engagementCount" : 10502,
+      "engagementAccuracy" : 0.8411731098838316,
+      "engagementMacroF1" : 0.6774497706654508,
+      "engagementConfusionMatrix" : [ [ 227, 573, 117 ], [ 121, 2291, 619 ], [ 13, 225, 6316 ] ]
+    },
+    "synthetic" : {
+      "sampleCount" : 4999,
+      "meanLoss" : 0.5186186097197162,
+      "approvalCount" : 4999,
+      "approvalAccuracy" : 1.0,
+      "approvalF1" : 1.0,
+      "engagementCount" : 3267,
+      "engagementAccuracy" : 0.7251300887664524,
+      "engagementMacroF1" : 0.5701972396245395,
+      "engagementConfusionMatrix" : [ [ 1088, 4, 0 ], [ 63, 1281, 0 ], [ 0, 831, 0 ] ]
+    }
+  },
+  "bestCheckpointValidation" : {
+    "realAndPublic" : {
+      "sampleCount" : 2249,
+      "meanLoss" : 0.8057016285327658,
+      "approvalCount" : 0,
+      "approvalAccuracy" : null,
+      "approvalF1" : null,
+      "engagementCount" : 2249,
+      "engagementAccuracy" : 0.6473988439306358,
+      "engagementMacroF1" : 0.46031551525357733,
+      "engagementConfusionMatrix" : [ [ 22, 73, 101 ], [ 21, 265, 363 ], [ 19, 216, 1169 ] ]
+    },
+    "synthetic" : null
+  },
+  "bestCheckpointTest" : {
+    "realAndPublic" : {
+      "sampleCount" : 2249,
+      "meanLoss" : 0.8104112085738464,
+      "approvalCount" : 0,
+      "approvalAccuracy" : null,
+      "approvalF1" : null,
+      "engagementCount" : 2249,
+      "engagementAccuracy" : 0.6416184971098265,
+      "engagementMacroF1" : 0.45286385720692834,
+      "engagementConfusionMatrix" : [ [ 22, 74, 100 ], [ 27, 250, 372 ], [ 12, 221, 1171 ] ]
+    },
+    "synthetic" : null
+  },
+  "evaluationNote" : "Checkpoint selected strictly on validation set; test evaluated once for final reporting. Real/public and synthetic metrics are separated; missing approval targets yield null approval metrics."
+}
