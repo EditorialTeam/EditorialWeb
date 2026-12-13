@@ -43,6 +43,12 @@ public class    ArticleFileService {
         this.eventPublisher = eventPublisher;
     }
 
+    private void publishPredictionChanged(long articleId) {
+        if (eventPublisher != null) {
+            eventPublisher.publishEvent(new ArticlePredictionChangedEvent(articleId));
+        }
+    }
+
     private void checkIfEditable(Article article, long accountId, String role) {
         boolean isPrivileged = role.equals("ADMIN") || role.equals("EDITOR");
         boolean isOwnArticle = role.equals("AUTHOR") && article.getAuthorAccountId() == accountId;
@@ -73,7 +79,7 @@ public class    ArticleFileService {
 
         String oldKey = foundImage.getObjectKey();
         foundImage.setObjectKey(key);
-        eventPublisher.publishEvent(new ArticlePredictionChangedEvent(articleId));
+        publishPredictionChanged(articleId);
 
         if (oldKey != null) {
             TransactionSynchronizationManager.registerSynchronization(
@@ -128,7 +134,7 @@ public class    ArticleFileService {
             String oldKey = foundArticle.getCoverObjectKey();
 
             foundArticle.setCoverObjectKey(key);
-            eventPublisher.publishEvent(new ArticlePredictionChangedEvent(articleId));
+            publishPredictionChanged(articleId);
 
             if (oldKey != null) {
                 TransactionSynchronizationManager.registerSynchronization(
@@ -144,7 +150,7 @@ public class    ArticleFileService {
         } else if (category.equals("ARTICLE_IMAGE")) {
             String key = uploadFile(articleId, category, file);
             imageRepository.save(new ArticleImage(key, foundArticle));
-            eventPublisher.publishEvent(new ArticlePredictionChangedEvent(articleId));
+            publishPredictionChanged(articleId);
 
             return key;
         }
@@ -162,7 +168,7 @@ public class    ArticleFileService {
         if (category.equals("COVER")) {
             objectKey = foundArticle.getCoverObjectKey();
             foundArticle.setCoverObjectKey(null);
-            eventPublisher.publishEvent(new ArticlePredictionChangedEvent(articleId));
+            publishPredictionChanged(articleId);
         } else if (category.equals("ARTICLE_IMAGE")) {
             ArticleImage foundImage = imageRepository.findById(imageId).orElseThrow(ArticleImageNotFoundException::new);
 
@@ -171,7 +177,7 @@ public class    ArticleFileService {
 
             objectKey = foundImage.getObjectKey();
             imageRepository.delete(foundImage);
-            eventPublisher.publishEvent(new ArticlePredictionChangedEvent(articleId));
+            publishPredictionChanged(articleId);
         } else {
             objectKey = null;
             throw new AccessDeniedException("Can't delete this type");
