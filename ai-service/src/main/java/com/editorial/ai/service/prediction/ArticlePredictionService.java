@@ -41,6 +41,8 @@ import java.util.concurrent.atomic.AtomicReference;
 public class ArticlePredictionService {
 
     private static final double APPROVAL_THRESHOLD = 0.5;
+    private static final int MAX_TITLE_LENGTH = 1_000;
+    private static final int MAX_CONTENT_LENGTH = 100_000;
     private static final Set<String> OFFLINE_PROFILES = Set.of("export", "preprocess", "train");
 
     private final TextPreprocessor textPreprocessor;
@@ -114,20 +116,22 @@ public class ArticlePredictionService {
         float approvalLogit;
         float[] engagementLogits;
 
-        try (NDManager subManager = artifacts.model().getNDManager().newSubManager()) {
-            NDArray tokenIds = subManager.create(encoded.tokenIds()).reshape(1, seqLen);
-            NDArray attentionMask = subManager.create(encoded.attentionMask()).reshape(1, seqLen);
-            NDArray metaFeatures = subManager.create(normFeatures).reshape(1, metaDim);
+        synchronized (artifacts.model()) {
+            try (NDManager subManager = artifacts.model().getNDManager().newSubManager()) {
+                NDArray tokenIds = subManager.create(encoded.tokenIds()).reshape(1, seqLen);
+                NDArray attentionMask = subManager.create(encoded.attentionMask()).reshape(1, seqLen);
+                NDArray metaFeatures = subManager.create(normFeatures).reshape(1, metaDim);
 
-            ParameterStore parameterStore = new ParameterStore(subManager, false);
-            NDList outputs = artifacts.model().getBlock().forward(
-                    parameterStore,
-                    new NDList(tokenIds, attentionMask, metaFeatures),
-                    false
-            );
+                ParameterStore parameterStore = new ParameterStore(subManager, false);
+                NDList outputs = artifacts.model().getBlock().forward(
+                        parameterStore,
+                        new NDList(tokenIds, attentionMask, metaFeatures),
+                        false
+                );
 
-            approvalLogit = outputs.get(0).toFloatArray()[0];
-            engagementLogits = outputs.get(1).toFloatArray();
+                approvalLogit = outputs.get(0).toFloatArray()[0];
+                engagementLogits = outputs.get(1).toFloatArray();
+            }
         }
 
         double approvalProbability = sigmoid(approvalLogit);
@@ -140,11 +144,18 @@ public class ArticlePredictionService {
         engagementProbabilities.put(EngagementLevel.HIGH, engProbs[2]);
 
         EngagementLevel predictedEngagement = EngagementLevel.values()[argmax3(engProbs)];
+        PreprocessingConfig.EngagementScoreSpec scoreSpec = preprocessingConfig.getEngagementScore() != null
+                ? preprocessingConfig.getEngagementScore()
+                : new PreprocessingConfig.EngagementScoreSpec();
+        double predictedEngagementScore = engProbs[0] * scoreSpec.getLowRepresentative()
+                + engProbs[1] * scoreSpec.getMediumRepresentative()
+                + engProbs[2] * scoreSpec.getHighRepresentative();
 
         return new ArticlePredictionResponse(
                 approvalProbability,
                 recommendedApproved,
                 predictedEngagement,
+                predictedEngagementScore,
                 engagementProbabilities,
                 trainingConfig.getModelName(),
                 artifacts.modelEpoch()
@@ -235,6 +246,12 @@ public class ArticlePredictionService {
         boolean contentBlank = request.content() == null || request.content().isBlank();
         if (titleBlank && contentBlank) {
             throw new InvalidPredictionRequestException("At least one of title or content must not be blank");
+        }
+        if (request.title() != null && request.title().length() > MAX_TITLE_LENGTH) {
+            throw new InvalidPredictionRequestException("title length must be <= " + MAX_TITLE_LENGTH);
+        }
+        if (request.content() != null && request.content().length() > MAX_CONTENT_LENGTH) {
+            throw new InvalidPredictionRequestException("content length must be <= " + MAX_CONTENT_LENGTH);
         }
         if (request.imagesCount() != null && request.imagesCount() < 0) {
             throw new InvalidPredictionRequestException("imagesCount must be >= 0");

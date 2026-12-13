@@ -73,5 +73,11 @@
     "imagesCount" : 0,
     "authorApprovalRate" : 0.5,
     "newAuthor" : true
+  },
+  "engagementScore" : {
+    "method" : "expected_value_from_train_class_means",
+    "lowRepresentative" : 0.74,
+    "mediumRepresentative" : 14.09,
+    "highRepresentative" : 124.70
   }
 }

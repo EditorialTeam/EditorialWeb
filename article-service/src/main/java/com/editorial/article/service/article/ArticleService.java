@@ -2,6 +2,7 @@ package com.editorial.article.service.article;
 
 import com.editorial.article.client.UserProfileClient;
 import com.editorial.article.dto.article.CreateArticleRequest;
+import com.editorial.article.dto.article.EditorPendingArticleResponse;
 import com.editorial.article.dto.article.GetArticlesResponse;
 import com.editorial.article.dto.article.PatchArticleRequest;
 import com.editorial.article.dto.article.UpdateArticleRequest;
@@ -9,22 +10,32 @@ import com.editorial.article.dto.client.UserProfileInfoDto;
 import com.editorial.article.exception.ArticleNotFoundException;
 import com.editorial.article.exception.IncorrectArticleStatusException;
 import com.editorial.article.model.entity.Article;
+import com.editorial.article.model.entity.ArticlePrediction;
 import com.editorial.article.model.enums.ArticleStatus;
 import com.editorial.article.model.enums.ModerationDecision;
+import com.editorial.article.repository.ArticleImageRepository;
 import com.editorial.article.repository.ArticleRepository;
 import com.editorial.article.repository.specification.ArticleSpecifications;
+import com.editorial.article.service.prediction.ArticlePredictionChangedEvent;
+import com.editorial.article.service.prediction.ArticlePredictionService;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.cache.annotation.Caching;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -32,11 +43,20 @@ import java.util.stream.Collectors;
 @Service
 public class ArticleService {
     private final ArticleRepository repository;
+    private final ArticleImageRepository imageRepository;
     private final UserProfileClient userProfileClient;
+    private final ApplicationEventPublisher eventPublisher;
 
-    public ArticleService(ArticleRepository repository, UserProfileClient userProfileClient) {
+    public ArticleService(
+            ArticleRepository repository,
+            ArticleImageRepository imageRepository,
+            UserProfileClient userProfileClient,
+            ApplicationEventPublisher eventPublisher
+    ) {
         this.userProfileClient = userProfileClient;
         this.repository = repository;
+        this.imageRepository = imageRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     private void checkIfEditable(Article article, long accountId, String role) {
@@ -128,7 +148,9 @@ public class ArticleService {
     @Transactional
     @CacheEvict(cacheNames = "publishedArticles", allEntries = true)
     public Article add(CreateArticleRequest requestBody, Long accountId) {
-        return repository.save(new Article(requestBody.title(), requestBody.content(), accountId, ArticleStatus.DRAFT));
+        Article saved = repository.save(new Article(requestBody.title(), requestBody.content(), accountId, ArticleStatus.DRAFT));
+        eventPublisher.publishEvent(new ArticlePredictionChangedEvent(saved.getId()));
+        return saved;
     }
 
     @Transactional
@@ -146,6 +168,7 @@ public class ArticleService {
         response.setTitle(request.title());
         response.setContent(request.content());
         response.setUpdatedAt(Instant.now());
+        eventPublisher.publishEvent(new ArticlePredictionChangedEvent(response.getId()));
 
         return response;
     }
@@ -182,6 +205,7 @@ public class ArticleService {
             response.setContent(request.content());
 
         response.setUpdatedAt(Instant.now());
+        eventPublisher.publishEvent(new ArticlePredictionChangedEvent(response.getId()));
         return response;
     }
 
@@ -203,11 +227,88 @@ public class ArticleService {
         foundArticle.setStatus(ArticleStatus.valueOf("PENDING_REVIEW"));
         foundArticle.setRejectionReason("");
         foundArticle.setModeratedAt(null);
+        eventPublisher.publishEvent(new ArticlePredictionChangedEvent(foundArticle.getId()));
     }
 
     @Transactional(readOnly = true)
     public Page<Article> getPendingArticles(Pageable request) {
         return repository.findAllByStatus(ArticleStatus.PENDING_REVIEW, request);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<EditorPendingArticleResponse> getPendingArticlesWithPredictions(int page, int size, String sortBy) {
+        Pageable pageable = PageRequest.of(page, size);
+        Page<Object[]> rows;
+        if (sortBy == null || sortBy.isBlank()) {
+            rows = repository.findPendingWithPredictionsDefault(pageable);
+        } else if ("risk".equalsIgnoreCase(sortBy)) {
+            rows = repository.findPendingWithPredictionsOrderByRisk(pageable);
+        } else if ("engagement".equalsIgnoreCase(sortBy)) {
+            rows = repository.findPendingWithPredictionsOrderByEngagement(pageable);
+        } else {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported sortBy value: " + sortBy);
+        }
+
+        List<Long> articleIds = rows.getContent().stream()
+                .map(row -> ((Article) row[0]).getId())
+                .toList();
+
+        Map<Long, Integer> imageCounts = new HashMap<>();
+        if (!articleIds.isEmpty()) {
+            for (Object[] countRow : imageRepository.countByArticleIds(articleIds)) {
+                imageCounts.put(((Number) countRow[0]).longValue(), ((Number) countRow[1]).intValue());
+            }
+        }
+
+        return rows.map(row -> {
+            Article article = (Article) row[0];
+            ArticlePrediction prediction = (ArticlePrediction) row[1];
+            int imagesCount = imageCounts.getOrDefault(article.getId(), 0);
+
+            if (prediction == null) {
+                return new EditorPendingArticleResponse(
+                        article.getId(),
+                        article.getTitle(),
+                        article.getContent(),
+                        article.getAuthorAccountId(),
+                        article.getStatus(),
+                        article.getCreatedAt(),
+                        article.getUpdatedAt(),
+                        article.getCoverObjectKey(),
+                        null,
+                        null,
+                        null,
+                        null,
+                        "PENDING",
+                        true,
+                        null,
+                        null
+                );
+            }
+
+            String expectedFingerprint = ArticlePredictionService.computeFingerprint(article, imagesCount);
+            boolean stale = !prediction.getInputFingerprint().equals(expectedFingerprint);
+            double riskScore = 1.0 - prediction.getApprovalProbability();
+
+            return new EditorPendingArticleResponse(
+                    article.getId(),
+                    article.getTitle(),
+                    article.getContent(),
+                    article.getAuthorAccountId(),
+                    article.getStatus(),
+                    article.getCreatedAt(),
+                    article.getUpdatedAt(),
+                    article.getCoverObjectKey(),
+                    prediction.getApprovalProbability(),
+                    riskScore,
+                    prediction.getPredictedEngagementLevel(),
+                    prediction.getPredictedEngagementScore(),
+                    stale ? "STALE" : "READY",
+                    stale,
+                    prediction.getModelVersion(),
+                    prediction.getCalculatedAt()
+            );
+        });
     }
 
     @Transactional

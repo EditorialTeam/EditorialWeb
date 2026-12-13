@@ -48,6 +48,7 @@ class PredictionControllerTest {
                 0.82,
                 true,
                 EngagementLevel.HIGH,
+                102.5,
                 Map.of(EngagementLevel.LOW, 0.05, EngagementLevel.MEDIUM, 0.15, EngagementLevel.HIGH, 0.80),
                 "editorial-multitask",
                 "2"
@@ -63,6 +64,7 @@ class PredictionControllerTest {
                 .andExpect(jsonPath("$.approvalProbability").value(0.82))
                 .andExpect(jsonPath("$.recommendedApproved").value(true))
                 .andExpect(jsonPath("$.predictedEngagement").value("HIGH"))
+                .andExpect(jsonPath("$.predictedEngagementScore").value(102.5))
                 .andExpect(jsonPath("$.modelEpoch").value("2"));
     }
 
