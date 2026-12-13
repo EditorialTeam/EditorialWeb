@@ -1,13 +1,13 @@
 <component name="ProjectRunConfigurationManager">
-  <configuration default="false" name="AiServiceApplication [preprocess]" type="SpringBootApplicationConfigurationType" factoryName="Spring Boot">
-    <option name="ACTIVE_PROFILES" value="preprocess" />
+  <configuration default="false" name="AiServiceApplication [train]" type="SpringBootApplicationConfigurationType" factoryName="Spring Boot">
+    <option name="ACTIVE_PROFILES" value="train" />
     <option name="FRAME_DEACTIVATION_UPDATE_POLICY" value="UnknownPolicyInFreeMode" />
     <module name="ai-service" />
     <selectedOptions>
       <option name="environmentVariables" />
     </selectedOptions>
     <option name="SPRING_BOOT_MAIN_CLASS" value="com.editorial.ai.AiServiceApplication" />
-    <option name="VM_PARAMETERS" value="-Dspring.profiles.active=preprocess" />
+    <option name="VM_PARAMETERS" value="-Dspring.profiles.active=train" />
     <option name="WORKING_DIRECTORY" value="file://$PROJECT_DIR$/ai-service" />
     <extension name="coverage">
       <pattern>

@@ -33,3 +33,18 @@ dataset:
     train: 0.70
     val: 0.15
     test: 0.15
+
+training:
+  seed: 42
+  batch_size: 64
+  learning_rate: 0.001
+  max_epochs: 15
+  early_stopping_patience: 3
+  approval_loss_weight: 1.0
+  engagement_loss_weight: 1.0
+  grad_clip_norm: 5.0
+  processed_dir: data/processed
+  artifacts_dir: artifacts
+  model_dir: artifacts/model
+  model_name: editorial-multitask
+  gru_replacement_allowed: true
