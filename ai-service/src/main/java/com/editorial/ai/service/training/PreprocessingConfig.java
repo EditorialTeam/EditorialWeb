@@ -35,6 +35,7 @@ public class PreprocessingConfig {
     private List<String> featureOrder = new ArrayList<>(DEFAULT_FEATURE_ORDER);
     private Map<String, FeatureSpec> featureSpecs = new LinkedHashMap<>();
     private DefaultsSpec defaults = new DefaultsSpec();
+    private EngagementScoreSpec engagementScore = new EngagementScoreSpec();
 
     @Data
     @NoArgsConstructor
@@ -75,6 +76,16 @@ public class PreprocessingConfig {
         private int imagesCount = 0;
         private double authorApprovalRate = 0.5;
         private boolean newAuthor = true;
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class EngagementScoreSpec {
+        private String method = "expected_value_from_train_class_means";
+        private double lowRepresentative = 0.74;
+        private double mediumRepresentative = 14.09;
+        private double highRepresentative = 124.70;
     }
 
     public void save(Path path, ObjectMapper objectMapper) {
