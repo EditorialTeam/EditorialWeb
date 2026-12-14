@@ -82,7 +82,13 @@ jobs:
             docker compose build
 
             echo "=== Starting Docker containers ==="
-            docker compose up -d --remove-orphans
+            if ! docker compose up -d --remove-orphans; then
+              echo "=== docker compose up failed; container statuses ==="
+              docker compose ps || true
+              echo "=== ai-service logs ==="
+              docker compose logs --tail=80 ai-service || true
+              exit 1
+            fi
 
             echo "=== Checking container statuses ==="
             sleep 10

@@ -75,7 +75,7 @@ public class ArticlePredictionService {
         try {
             loadArtifactsIfPresent();
         } catch (Exception e) {
-            log.warn("Could not preload prediction model on startup: {}", e.getMessage());
+            log.warn("Could not preload prediction model on startup", e);
         }
     }
 
